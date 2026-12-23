@@ -1,0 +1,47 @@
+// コマの切り出し（画像をツールの結果として返す版）。capture.js と同じことを、スクリーンショットなしで行う。配信ページで丸ごと実行する。
+// 1) G.cap('alice', { j0, times: G.T(600, 3600, 5), sheets: { m: { crop: [左, 上, 幅, 高さ]（割合）, w: 100, cols: 20 }, big: { crop: [0, 0, 1, 1], w: 480, cols: 4, lab: 1 } } })
+//    途中で場所が変わる動画は crop を [[この時刻から, [左, 上, 幅, 高さ]], …] と書く
+//    lab: 1 は各コマに動画の時刻を書く。minh: 700 より低い画質しか無い動画では minh を下げる
+// 2) await G.fin('alice')   終わるまで待つ（1回38秒まで。終わっていなければもう一度）。err・blank が出ていないか見る
+// 3) G.out('alice')         @@名前.シート|幅,高さ,列,コマ数|画像@@ を返す。長いのでツールの結果はファイルに保存される → import_sheets.py で取り出す
+window.G=(()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms)),J={};
+const ad=()=>!!document.querySelector('#movie_player.ad-showing');
+// need = 切り出す最初の時刻。それより短い動画は広告なので使わない（広告は飛ばさず、終わるのを待つ）
+const vid=(need=20)=>[...document.querySelectorAll('video')].filter(q=>q.duration>need).sort((p,q)=>q.videoWidth-p.videoWidth)[0];
+const seek=(v,t)=>new Promise(r=>{let d=0;const f=()=>{if(d)return;d=1;v.removeEventListener('seeked',f);r()};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(f,9000)});
+const T=(a,b,s)=>{const o=[];for(let t=a;t<=b+1e-6;t+=s)o.push(t);return o};
+const hms=t=>Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
+const tiny=Object.assign(document.createElement('canvas'),{width:16,height:9}).getContext('2d',{willReadFrequently:true});
+const mini=v=>{tiny.drawImage(v,0,0,16,9);return tiny.getImageData(0,0,16,9).data},dark=v=>mini(v).every((q,i)=>i%4===3||q<6);
+async function run(name,o){const st=J[name]={name,done:0,n:o.times.length,blank:[],fin:false,same:0,S:{}},need=Math.max(20,o.j0+o.times.find(t=>t!=null));
+ let v,ok=0;for(let i=0;i<240;i++){const m=document.querySelector('#movie_player');try{m?.mute();m?.setPlaybackQualityRange('hd1080','hd1080')}catch{}v=vid(need);if(v&&!ad()&&v.videoHeight>=(o.minh||700)){v.muted=true;if(v.readyState>=2){ok=v.videoHeight===ok[0]?[ok[0],ok[1]+1]:[v.videoHeight,0];if(ok[1]>5){v.pause();break}}v.play().catch(()=>{})}await wait(500)} // 画質が落ち着くまで3秒待つ。切りかえの途中で止めると、Twitch は飛べる範囲が縮んだままになる
+ if(!v||ad()){st.err='no video';st.fin=true;return}
+ let vw=v.videoWidth,vh=v.videoHeight;st.vid=vw+'x'+vh;
+ for(const k in o.sheets){const q=o.sheets[k],f=q.crop[0][1]||q.crop,h=Math.round(q.w*f[3]*vh/(f[2]*vw)),c=document.createElement('canvas');c.width=q.w*q.cols;c.height=h*Math.ceil(o.times.length/q.cols);const g=c.getContext('2d');g.imageSmoothingQuality='high';st.S[k]={c,g,w:q.w,h,cols:q.cols,crop:q.crop,lab:q.lab}}
+ let i=0;for(const t of o.times){if(st.stop)break;if(t==null){i++;st.done=i;continue}
+  for(let z=0;z<600&&(ad()||!(v.duration>need));z++){v=vid(need)||v;v.muted=true;v.play().catch(()=>{});await wait(500)} // 途中で広告が入ったら、終わるのを待つ（動画の部品が入れ替わることがあるので、毎回探し直す）
+  if(ad()||!(v.duration>need)){st.err='途中の広告が終わらない';break}
+  st.len=Math.max(st.len||0,v.duration);for(let z=0;z<60&&o.j0+t>v.duration-1&&o.j0+t<st.len-1;z++){v.play().catch(()=>{});await wait(250);v.pause()}
+  if(o.j0+t>v.duration-1&&o.j0+t<st.len-1){st.err='動画の長さが途中で縮んだ。ページを読み込み直して、もう一度';break}
+  if(o.j0+t>v.duration-1){st.blank.push(t);i++;st.done=i;continue}
+  await seek(v,o.j0+t);for(let q=0;q<100&&(v.seeking||v.readyState<2);q++)await wait(100);await wait(50);
+  if(v.readyState<2){st.blank.push(t);i++;if(st.blank.length>4&&o.times[i-5]===st.blank.at(-5)){st.err='stalled';break}continue}
+  for(let z=0;z<3&&dark(v);z++){await v.play().catch(()=>{});await wait(350);v.pause();await seek(v,o.j0+t+.01*(z+1));await wait(150)}
+  for(let z=0;z<40&&v.videoHeight<(o.minh||700);z++){v.play().catch(()=>{});await wait(250);v.pause();if(z%8===7)await seek(v,o.j0+t)} // 画質が切りかわる途中のコマを撮らない
+  vw=v.videoWidth;vh=v.videoHeight;
+  {const q=mini(v).join();st.run=q===st.last?(st.run||0)+1:0;st.last=q;st.same=Math.max(st.same,st.run)}
+  for(const k in st.S){const s=st.S[k],[x,y,w,h]=Array.isArray(s.crop[0])?s.crop.filter((c,j)=>!j||c[0]<=t).at(-1)[1]:s.crop,X=(i%s.cols)*s.w,Y=Math.floor(i/s.cols)*s.h;s.g.drawImage(v,x*vw,y*vh,w*vw,h*vh,X,Y,s.w,s.h);if(s.lab){s.g.font='bold 15px monospace';s.g.fillStyle='#000';s.g.fillRect(X,Y,76,18);s.g.fillStyle='#fff';s.g.fillText(hms(t),X+3,Y+14)}}
+  i++;st.done=i;st.t=t}
+ if(!st.err&&st.same>7)st.err='同じ絵が'+(st.same+1)+'コマ続く（広告か待機画面かもしれない。画面を見て、やり直す）';
+ st.fin=true}
+const cap=(name,o)=>{for(const k in J)if(!J[k].fin)J[k].stop=true;run(name,o);return'started'};
+const stat=()=>Object.values(J).map(s=>[s.name,s.done+'/'+s.n,s.vid,s.err,s.blank.length,s.fin].join(' ')).join('\n');
+async function fin(name,sec=38){for(let i=0;i<sec*4&&!(J[name]&&J[name].fin);i++)await wait(250);return stat()}
+const out=(name,q=.9,ks)=>(ks||Object.keys(J[name].S)).map(k=>{const s=J[name].S[k];return'@@'+name+'.'+k+'|'+[s.w,s.h,s.cols,J[name].n].join(',')+'|'+s.c.toDataURL('image/webp',q)+'@@'}).join('\n')+' '.repeat(60000);
+// 開いている動画の仕事（auto.py が作る window.GJ）を順に行う（YouTube・Twitch 以外のサイトでは G.auto('動画のID')）。終わったら、人なら G.save() でファイルに保存、AI なら G.parts() で取り出す
+const key=()=>new URLSearchParams(location.search).get('v')||(location.pathname.match(/videos\/(\d+)/)||[])[1];
+async function auto(id){const q=(window.GJ||{})[id||key()];G.names=null;if(!q)return G.msg='この動画の仕事はありません';for(const c of q){G.msg=c.name+' を切り出し中';await run(c.name,c)}G.names=q.map(c=>c.name);for(const n of G.names)if(!J[n].err&&J[n].blank.length>J[n].n/5)J[n].err=J[n].blank.length+'コマが空き';const e=G.names.filter(n=>J[n].err);return G.msg=e.length?'失敗: '+e.map(n=>n+' '+J[n].err).join(' / '):'終わり。G.save() で保存'}
+const save=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([G.names.map(n=>out(n)).join('\n').replace(/ +$/gm,'')],{type:'text/plain'}));a.download='gta-'+G.names[0].split('-')[0]+'-'+Date.now()+'.txt';a.click();return a.download};
+// 1回の戻り値を約3MBに分ける。G.parts() → 全部で何個か、G.parts(0), G.parts(1), … → 中身（import_sheets.py がつなぐ）
+let P=null;const parts=i=>{if(!G.names)return 'まだ終わっていません：'+(G.msg||'G.auto() を先に');if(!P||P.k!==G.names.join())P={k:G.names.join(),L:G.names.flatMap(n=>Object.entries(J[n].S).flatMap(([k,s])=>{const d=s.c.toDataURL('image/webp',.9).split(',')[1],N=3e6,t=Math.ceil(d.length/N);return Array.from({length:t},(_,z)=>'##'+n+'.'+k+'|'+[s.w,s.h,s.cols,J[n].n].join(',')+'|'+z+'/'+t+'|'+d.slice(z*N,(z+1)*N)+'##')}))};return i==null?P.L.length:P.L[i]+' '.repeat(60000)};
+return{cap,fin,stat,out,T,J,vid,hms,auto,save,parts}})();'ok'
