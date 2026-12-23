@@ -1,0 +1,39 @@
+.DS_Store
+__pycache__/
+.impeccable/
+
+# 作り直しの途中で出る控え
+servers/*/*/build/tracks.json
+
+# 配信のコマや動画は入れない
+*.mp4
+*.webm
+cap/
+
+# 機械だけで作るときの、途中の結果
+servers/*/*/build/auto/
+
+# ---- 公開できない物（手元にだけ置く）
+# GTA5 のデータから作った地図（権利は Rockstar Games。作り方は assets/maps/README.md）
+skills/gta-rp-3d-replay/assets/maps/los-santos/
+skills/gta-rp-3d-replay/assets/maps/los-santos-north/
+skills/gta-rp-3d-replay/assets/maps/union-underground/floor.npz
+skills/gta-rp-3d-replay/assets/maps/union-underground/undermesh.js
+servers/*/*/build/map/
+*.npz
+*.npy
+
+# 配信の画面から作った手本
+skills/gta-rp-3d-replay/assets/ui/
+
+# FollowBoard の位置の記録の写しと、それを含む名簿
+servers/*/*/build/measured/*.rough.json
+servers/vcr-story/2026-12-19_0150_airport_snow-rabbit/build/measured/s0114.json
+servers/vcr-story/2026-12-19_0150_airport_snow-rabbit/build/measured/s0315.json
+servers/*/*/build/auto.json
+
+# 手元用のメモ、鍵
+skills/gta-rp-3d-replay/references/local.md
+.env*
+*.pem
+*.key
