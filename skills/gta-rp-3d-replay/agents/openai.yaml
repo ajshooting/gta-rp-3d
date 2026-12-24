@@ -1,0 +1,4 @@
+interface:
+  display_name: "GTA RP 3D Replay"
+  short_description: "GTA RP配信の一場面を、位置・高度・生死を測って3D再現"
+  default_prompt: "Use $gta-rp-3d-replay to rebuild a GTA RP scene from stream archives as a time-synced 3D replay."

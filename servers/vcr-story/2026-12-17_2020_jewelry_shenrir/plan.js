@@ -1,0 +1,24 @@
+// おまかせ（自動切り替え）の台本。director.mjs が作る。各行 = [陣営, [切り替える時刻, 人], …]。上から窓1〜4
+export const MADE = 'f4bb7d0029'; // 作ったときの data.js と tracks.js の印
+export const PLAN = {
+  'ゆったり': [
+    ["gang",[73410,"kuri"],[73483,"atto"],[73519,"kuri"],[73616,"atto"],[73697,"kuzuha"],[73776,"sasa"],[73886,"kuri"],[73985,"ema"],[74056,"kuri"],[74102,"yugiri"],[74114,"karubi"],[74131,"ebio"],[74153,"atto"],[74210,"meloco"],[74243,"yugiri"],[74346,"meloco"],[74360,"yugiri"]],
+    ["gang",[73410,"peinto"],[73581,"kuzuha"],[73675,"sasa"],[73761,"kuri"],[73867,"ema"],[73970,"atto"],[74051,"ebio"],[74092,"ririmu"],[74210,"peinto"],[74286,"karubi"],[74351,"kuri"]],
+    ["police",[73410,"hira"],[73506,"root"],[73590,"tsuki"],[73680,"mia"],[73783,"ariken"],[73891,"nazuna"],[74034,"toko"],[74061,"maitake"],[74136,"ariken"],[74158,"hetel"],[74215,"civa"],[74315,"duke"]],
+    ["police",[73410,"root"],[73428,"nazuna"],[73621,"mainy"],[73727,"civa"],[73824,"toko"],[73937,"duke"],[74039,"hetel"],[74124,"donuku"],[74222,"hiura"],[74322,"astel"]],
+  ],
+  'ふつう': [
+    ["gang",[73410,"ririmu"],[73483,"atto"],[73519,"peinto"],[73626,"atto"],[73698,"kuzuha"],[73776,"ebio"],[73826,"sasa"],[73886,"meloco"],[73965,"atto"],[74017,"ema"],[74056,"kuri"],[74102,"yugiri"],[74114,"karubi"],[74131,"ebio"],[74153,"atto"],[74210,"meloco"],[74243,"peinto"],[74286,"karubi"],[74306,"yugiri"],[74346,"meloco"],[74360,"yugiri"]],
+    ["gang",[73410,"kuri"],[73473,"kuzuha"],[73537,"ririmu"],[73609,"kuzuha"],[73675,"meloco"],[73735,"sasa"],[73797,"kuzuha"],[73811,"peinto"],[73921,"ema"],[73993,"yugiri"],[74046,"ebio"],[74088,"ririmu"],[74148,"meloco"],[74168,"ririmu"],[74215,"yugiri"],[74291,"kuri"],[74365,"ririmu"]],
+    ["police",[73410,"hira"],[73478,"donuku"],[73529,"root"],[73585,"akari"],[73644,"mainy"],[73715,"mia"],[73781,"kazari"],[73841,"ariken"],[73891,"toko"],[73937,"akari"],[74007,"toko"],[74062,"maitake"],[74126,"donuku"],[74187,"hetel"],[74248,"nazuna"],[74272,"civa"],[74323,"astel"]],
+    ["police",[73410,"root"],[73419,"nazuna"],[73493,"hira"],[73524,"kazari"],[73590,"tsuki"],[73686,"root"],[73744,"civa"],[73804,"mainy"],[73866,"hiura"],[73916,"maitake"],[73983,"hetel"],[74054,"akari"],[74083,"toko"],[74136,"ariken"],[74158,"duke"],[74220,"civa"],[74257,"hiura"],[74315,"mainy"],[74377,"akari"]],
+  ],
+  'こまめ': [
+    ["gang",[73410,"peinto"],[73461,"sasa"],[73484,"atto"],[73519,"sasa"],[73554,"ririmu"],[73589,"karubi"],[73622,"kuzuha"],[73665,"atto"],[73697,"kuzuha"],[73731,"atto"],[73750,"kuzuha"],[73776,"sasa"],[73797,"kuzuha"],[73811,"karubi"],[73843,"sasa"],[73886,"ebio"],[73927,"ema"],[73974,"atto"],[74017,"ema"],[74056,"ebio"],[74084,"kuri"],[74102,"yugiri"],[74114,"karubi"],[74131,"ebio"],[74153,"atto"],[74208,"meloco"],[74243,"yugiri"],[74258,"peinto"],[74286,"karubi"],[74315,"yugiri"],[74346,"meloco"],[74360,"yugiri"],[74394,"ririmu"],[74403,"yugiri"]],
+    ["gang",[73410,"kuzuha"],[73446,"ririmu"],[73474,"kuzuha"],[73505,"yugiri"],[73524,"peinto"],[73580,"kuri"],[73616,"atto"],[73649,"sasa"],[73682,"meloco"],[73717,"sasa"],[73755,"ema"],[73790,"ebio"],[73827,"kuri"],[73862,"ririmu"],[73897,"kuri"],[73932,"meloco"],[73967,"ebio"],[74006,"yugiri"],[74042,"atto"],[74061,"karubi"],[74097,"ririmu"],[74136,"meloco"],[74173,"ririmu"],[74210,"peinto"],[74253,"ema"],[74269,"yugiri"],[74300,"ema"],[74336,"kuri"],[74372,"ema"],[74408,"karubi"]],
+    ["police",[73410,"hira"],[73469,"donuku"],[73510,"root"],[73546,"kazari"],[73559,"root"],[73594,"tsuki"],[73619,"mainy"],[73632,"tsuki"],[73677,"mia"],[73702,"mainy"],[73737,"mia"],[73781,"kazari"],[73816,"mainy"],[73848,"ariken"],[73891,"akari"],[73920,"toko"],[73937,"ariken"],[73962,"hiura"],[74001,"akari"],[74037,"toko"],[74066,"maitake"],[74107,"hetel"],[74119,"maitake"],[74134,"ariken"],[74158,"akari"],[74187,"hetel"],[74215,"civa"],[74233,"hetel"],[74249,"nazuna"],[74281,"hiura"],[74293,"civa"],[74320,"astel"],[74365,"akari"],[74389,"astel"],[74424,"akari"]],
+    ["police",[73410,"root"],[73431,"nazuna"],[73489,"hira"],[73530,"hetel"],[73572,"akari"],[73611,"mia"],[73654,"akari"],[73690,"root"],[73726,"nazuna"],[73771,"civa"],[73804,"akari"],[73838,"kazari"],[73872,"hiura"],[73913,"maitake"],[73949,"mainy"],[73989,"ariken"],[74022,"hetel"],[74058,"hiura"],[74089,"toko"],[74126,"donuku"],[74168,"civa"],[74196,"donuku"],[74220,"maitake"],[74246,"hira"],[74276,"astel"],[74298,"ariken"],[74325,"toko"],[74354,"mainy"],[74384,"civa"],[74413,"mia"]],
+  ],
+};
+// 3Dの視点。[切り替える時刻, 中心にする人（'*' は全体）]
+export const SHOTS = [[73410,"*"],[73484,"atto"],[73520,"hetel"],[73572,"akari"],[73619,"mainy"],[73669,"atto"],[73753,"kuzuha"],[73777,"mainy"],[73845,"ariken"],[73889,"toko"],[73965,"yugiri"],[74039,"toko"],[74057,"middleee"],[74117,"ririmu"],[74132,"ebio"],[74154,"hetel"],[74229,"meloco"],[74244,"mondo"],[74316,"hetel"],[74365,"civa"]];

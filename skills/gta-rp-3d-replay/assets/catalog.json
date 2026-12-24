@@ -1,0 +1,22 @@
+{
+ "servers": [
+  {
+   "id": "sample",
+   "name": "サンプル",
+   "note": "動作確認用の架空のデータ",
+   "scenes": [
+    {
+     "id": "demo",
+     "title": "サンプルの場面",
+     "crime": "客船",
+     "group": "強盗チーム",
+     "result": "",
+     "date": "2026-01-01",
+     "time": "21:00〜21:02",
+     "people": 3,
+     "minutes": 2
+    }
+   ]
+  }
+ ]
+}

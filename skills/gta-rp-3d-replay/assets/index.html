@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTA RP 3D再現</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&family=BIZ+UDPGothic:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* 見た目の決まりはビューアと同じ：黒と灰色だけ。選んでいる物は白黒反転。角丸・縁取り・ぼかしは使わない */
+:root{color-scheme:dark;--bg:#0a0a0a;--panel:#141414;--row:#1c1c1c;--hover:#2d2d2d;--ink:#f2f2ef;--mute:#a6a6a2;--num:"BIZ UDGothic","Hiragino Sans",monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;display:grid;grid-template:auto 1fr/230px minmax(0,1fr);background:var(--bg);color:var(--ink);font:14px/1.6 "BIZ UDPGothic","Hiragino Sans",system-ui,sans-serif}
+header{grid-column:1/-1;padding:11px 16px}
+h1{margin:0;font-size:15px;line-height:22px}
+fieldset{border:0;margin:0;padding:0}
+legend,caption{font-size:12px;color:var(--mute);text-align:left}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+input[type=radio]{position:absolute;opacity:0;pointer-events:none}
+label{cursor:pointer}label:hover{background:var(--hover)}
+label:has(:checked){background:var(--ink);color:#000}
+label:has(:focus-visible),a:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+#servers{background:var(--panel)}
+#servers legend{padding:12px 16px 6px}
+#servers label{display:grid;grid-template-columns:1fr auto;padding:9px 16px;font-weight:700}
+#servers small{grid-column:1/-1;font-weight:400;font-size:11.5px;line-height:17px;color:var(--mute)}#servers label:has(:checked) small{color:#4a4a47}
+#servers b,.n{font:400 13px var(--num)}#servers b{line-height:22px}
+main{padding:12px 20px 40px}
+#crimes{display:flex;flex-wrap:wrap;gap:2px;margin-bottom:14px}
+#crimes legend{float:left;margin-right:14px;line-height:34px}
+#crimes label{padding:0 13px;line-height:34px;background:var(--row)}#crimes label:hover{background:var(--hover)}#crimes label:has(:checked){background:var(--ink)}
+#crimes b{font:400 12px var(--num);margin-left:7px;opacity:.75}
+#list{overflow:auto;container-type:inline-size}
+table{width:100%;border-collapse:separate;border-spacing:0 2px}
+thead th{font-size:12px;font-weight:400;color:var(--mute);text-align:left;padding:2px 14px 4px}
+tbody tr{position:relative;background:var(--row)}tbody tr:hover{background:var(--hover)}
+tbody :is(th,td){padding:12px 14px;text-align:left;vertical-align:baseline}
+tbody th{font-size:15px}
+tbody a{color:inherit;text-decoration:none}tbody a::after{content:"";position:absolute;inset:0}
+tr:hover a{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.n{white-space:nowrap}td.r,th.r{text-align:right}
+#msg{color:var(--mute)}
+@container (width < 640px){
+  table,tbody,tr,tbody th,td{display:block}
+  thead{display:none}
+  table{border-spacing:0}
+  tbody tr{margin-bottom:8px;padding:10px 0 12px}
+  tbody th{padding:2px 14px 5px}tbody :is(td,td.r){padding:1px 14px;text-align:left;font-size:13px;line-height:21px}
+  td::before{content:attr(data-l);display:inline-block;width:5.5em;font-family:"BIZ UDPGothic",sans-serif;font-size:12px;color:var(--mute)}
+}
+@media (max-width:760px){
+  body{grid-template:auto auto 1fr/minmax(0,1fr)}
+  #servers fieldset{display:flex;overflow-x:auto}#servers legend{float:left;padding:9px 4px 9px 16px;white-space:nowrap}#servers label{grid-template-columns:auto auto;gap:0 10px;white-space:nowrap}#servers small{display:none}
+  main{padding:12px 12px 40px}
+}
+</style>
+</head>
+<body>
+<header><h1>GTA RP 3D再現</h1></header>
+<nav id="servers" aria-label="サーバー"><fieldset><legend>サーバー</legend><div id="sv" style="display:contents"></div></fieldset></nav>
+<main>
+  <fieldset id="crimes"><legend>犯罪</legend><div id="cr" style="display:contents"></div></fieldset>
+  <div id="list" role="region" tabindex="0" aria-label="場面の一覧">
+    <table hidden>
+      <thead><tr><th scope="col">場面</th><th scope="col">日時</th><th scope="col">犯罪</th><th scope="col">ギャング</th><th scope="col">結果</th><th scope="col" class="r">人数</th><th scope="col" class="r">長さ</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <p id="msg" aria-live="polite"></p>
+  </div>
+</main>
+<script type="module">
+// 一覧は catalog.json（scripts/catalog.mjs が作る）。選んだサーバーと犯罪は、アドレスに残す
+const $ = (q) => document.querySelector(q), esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const q = new URLSearchParams(location.search);
+let S;
+try { S = (await (await fetch('catalog.json', { cache: 'no-cache' })).json()).servers.filter((s) => s.scenes.length); } catch { $('#msg').textContent = '一覧（catalog.json）を読めませんでした。このフォルダを配信しているサーバーから開いてください。'; }
+const radio = (name, v, on, html) => `<label><input type="radio" name="${name}" value="${esc(v)}"${on ? ' checked' : ''}>${html}</label>`;
+function draw() {
+  const s = S.find((x) => x.id === q.get('server')) || S[0], crimes = [...new Set(s.scenes.map((x) => x.crime))]; let c = q.get('crime'); if (!crimes.includes(c)) { q.delete('crime'); c = ''; }
+  $('#cr').innerHTML = radio('crime', '', !c, `すべて<b>${s.scenes.length}</b>`) + crimes.map((x) => radio('crime', x, x === c, `${esc(x)}<b>${s.scenes.filter((y) => y.crime === x).length}</b>`)).join('');
+  $('tbody').innerHTML = s.scenes.filter((x) => !c || x.crime === c).map((x) => `<tr><th scope="row"><a href="viewer/?scene=${encodeURIComponent(s.id)}/${encodeURIComponent(x.id)}">${esc(x.title)}</a></th><td class="n" data-l="日時">${esc(x.date.replaceAll('-', '/'))} ${esc(x.time)}</td><td data-l="犯罪">${esc(x.crime)}</td><td data-l="ギャング">${esc(x.group)}</td><td data-l="結果">${esc(x.result) || '―'}</td><td class="n r" data-l="人数">${x.people}人</td><td class="n r" data-l="長さ">${x.minutes}分</td></tr>`).join('');
+  $('table').hidden = false; history.replaceState(null, '', q.size ? `?${q}` : location.pathname);
+}
+if (S?.length) {
+  $('#sv').innerHTML = S.map((s, i) => radio('server', s.id, q.get('server') ? s.id === q.get('server') : !i, `${esc(s.name)}<b>${s.scenes.length}</b>${s.note ? `<small>${esc(s.note)}</small>` : ''}`)).join('');
+  document.addEventListener('change', (e) => { const { name, value } = e.target; if (name === 'server') q.delete('crime'); value ? q.set(name, value) : q.delete(name); draw(); if (name === 'crime') $(`[name=crime][value="${CSS.escape(value)}"]`)?.focus(); });
+  draw();
+} else if (S) $('#msg').textContent = 'まだ場面がありません。';
+</script>
+</body>
+</html>
