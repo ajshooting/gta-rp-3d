@@ -6,6 +6,17 @@
    "note": "2026年12月",
    "scenes": [
     {
+     "id": "2026-12-19_0150_airport_snow-rabbit",
+     "title": "飛行場強盗",
+     "crime": "飛行場",
+     "group": "桃ギャング（Snow Rabbit）",
+     "result": "成功。取り分は約8億6000万",
+     "date": "2026-12-19",
+     "time": "1:47〜2:04",
+     "people": 29,
+     "minutes": 17
+    },
+    {
      "id": "2026-12-19_0017_cruise_foxy-tempest",
      "title": "客船強盗 ― 傭兵ヘリが警察ヘリを撃墜",
      "crime": "客船",
