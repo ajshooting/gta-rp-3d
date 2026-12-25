@@ -67,8 +67,14 @@ main.strip #gutter,main.strip #vids h2,main.strip #sync-note{display:none}main.s
 #clock{left:14px;top:12px;max-width:min(520px,60%)}
 #clock .tm{font:700 34px/1 var(--num);text-shadow:0 0 4px #000,0 1px 2px #000}
 #ff{margin-top:6px;display:flex;align-items:center;gap:5px;font-size:12px;text-shadow:0 0 4px #000,0 1px 2px #000}
-#toast{margin-top:8px;width:fit-content;font-weight:700;font-size:13px;line-height:1.4;color:#fff;background:var(--down);padding:3px 8px}
-#toast.atk{background:var(--ink);color:#000}
+#toast{margin-top:8px;width:fit-content;font-size:13px;line-height:1.4}
+#toast .tt,.evt .ex{word-break:auto-phrase;text-wrap:pretty}
+#toast .tt{width:fit-content;font-weight:700;color:#000;background:var(--tc);padding:3px 8px}
+#toast .ek{width:fit-content;background:rgba(0,0,0,.86);padding:3px 8px}
+/* だれがだれを倒したか。名前の前の四角は陣営の色 */
+.ek{font-size:12px;line-height:19px;color:var(--mute)}.ek .to{padding:0 2px}
+.who1{display:inline;min-height:0;padding:0;background:none;color:var(--ink);white-space:nowrap}button.who1{text-align:left}button.who1:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+.who1 i{display:inline-block;width:8px;height:8px;margin-right:4px}
 #tools{right:0;top:0;display:flex;flex-direction:column;align-items:flex-end}
 #tools .row{display:flex;background:rgba(0,0,0,.72)}#cams{display:contents}
 #tools button{background:none;font-size:12px;min-height:32px;padding:0 9px;color:#dcdcd8}
@@ -82,7 +88,7 @@ main.strip #gutter,main.strip #vids h2,main.strip #sync-note{display:none}main.s
 #sb-name{font-weight:700;font-size:13px;white-space:nowrap;padding-left:10px}
 #sb-name i{display:inline-block;width:9px;height:9px;margin-right:7px}
 #sb-info{color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 12px}
-#selbar :is(button,.btn){flex:none;min-height:32px;background:none}#selbar :is(button,.btn):hover{background:#3a3a3a}#selbar button.on{background:var(--ink)}
+#selbar :is(button,.btn){flex:none;min-height:32px;background:none}#selbar :is(button,.btn):hover{background:#3a3a3a}#selbar button.on,#selbar button.on:hover{background:var(--ink)}
 #legend{align-self:flex-start;display:flex;gap:12px;font-size:11px;text-shadow:0 0 4px #000,0 1px 2px #000}
 #legend i{display:inline-block;width:9px;height:9px;margin-right:5px}
 #loading{position:absolute;inset:0;display:grid;place-items:center;background:#000;color:var(--mute);z-index:5}
@@ -116,14 +122,13 @@ details.ev ul{margin:5px 0 0;padding-left:16px;color:#d6d6d2;font-size:11.5px}
 .roster b{color:var(--ink)}
 /* 出来事 */
 #events{flex:1;overflow:auto;padding-bottom:10px}
-.evt{display:grid;grid-template-columns:58px 7px minmax(0,1fr);column-gap:8px;padding:4px 12px;cursor:pointer}
+.evt{display:grid;grid-template-columns:68px minmax(0,1fr);column-gap:10px;padding:5px 12px;cursor:pointer}
 .evt:hover{background:var(--hover)}
 .evt .et{font:400 12px/19px var(--num);color:var(--mute)}
-.evt .mk{width:7px;height:7px;margin-top:6px}
-.evt:is(.k-down,.k-attack) .mk{background:var(--down)}.evt.k-shot .mk{background:#8d8d89}
+.evt .side{display:block;width:fit-content;margin:1px 0 2px;padding:0 4px;font:700 10px/15px "BIZ UDPGothic","Hiragino Sans",sans-serif;white-space:nowrap;color:#000;background:var(--tc)}
 .evt .ex{font-size:12.5px;line-height:19px}.evt:is(.k-down,.k-attack) .ex{font-weight:700}
 .evt .es{font-size:11px;line-height:16px;color:#8f8f8b}
-.evt.now{background:var(--ink);color:#000}.evt.now :is(.et,.es,.es a){color:#4a4a47}
+.evt.now{background:var(--ink);color:#000}.evt.now :is(.et,.es,.es a,.ek){color:#4a4a47}.evt.now .who1{color:#000}
 /* 配信の窓 */
 #videos{display:grid;gap:8px;justify-content:center;grid-template-columns:repeat(var(--cols,1),var(--tw,100%))}
 .slot{background:#000}
@@ -186,7 +191,7 @@ footer{background:var(--bg);padding:0 16px 0 0;display:grid;grid-template-column
 #track{position:relative;height:50px}
 #marks{position:absolute;left:7px;right:7px;top:4px;height:14px}
 #marks span{position:absolute;bottom:0;width:7px;height:14px;transform:translateX(-50%);cursor:pointer;background:linear-gradient(var(--k,#6f6f6b),var(--k,#6f6f6b)) bottom center/2px var(--h,6px) no-repeat}
-#marks span.k-shot{--k:#c9c9c5;--h:9px}#marks span:is(.k-down,.k-attack){--k:var(--down);--h:14px;background-size:3px 14px}#marks span:hover{--k:#fff}
+#marks span.k-shot{--k:#c9c9c5;--h:9px}#marks span:is(.k-down,.k-attack){background:linear-gradient(var(--a,#c9c9c5) 50%,var(--b,#c9c9c5) 50%) bottom center/3px 14px no-repeat}#marks span:hover{background:linear-gradient(#fff,#fff) bottom center/3px 14px no-repeat}
 #ticks{position:absolute;left:7px;right:7px;bottom:0;height:14px;font:400 10.5px/14px var(--num);color:var(--mute)}
 #ticks span{position:absolute;transform:translateX(-50%)}
 #tread{display:none;font:700 17px var(--num);padding-left:12px}
@@ -219,6 +224,8 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
 .lbl.sm>i{width:5px;height:5px}
 .lbl.sm .s{font-size:8px;padding:1px 2px}.lbl.sm .a{font-size:9px}
 .lbl:hover{background:#3a3a3a;z-index:2}
+/* いま配信の窓に映っている人：窓の枠と同じ、陣営の色の細い枠 */
+.lbl.air{box-shadow:0 0 0 1px var(--tc)}.lbl.sel.air{box-shadow:0 0 0 2px var(--tc)}
 /* 縮小したとき：背景と線をなくし、小さな色文字だけにする */
 .lbl.mini,.plc.mini{height:11px;padding:0 1px;background:none;font-size:9px;line-height:11px;text-shadow:0 0 2px #000,0 1px 1px #000,1px 0 1px #000,-1px 0 1px #000,0 -1px 1px #000}
 .lbl.mini{gap:1px;color:color-mix(in srgb,var(--c,#fff) 78%,#fff)}
@@ -228,6 +235,7 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
 .lbl.mini .s.down::before,.lbl.mini .s.dead::before{content:"×";color:#ff6a62}
 .lbl.mini .s.hospital::before{content:"＋"}
 .lbl.mini .s.arrested::before{content:"■";font-size:6px}
+.lbl.mini.air{box-shadow:0 1.5px 0 var(--tc);color:#fff}
 .lbl.mini:hover{background:#000;color:#fff}
 #labels line.mini{stroke-width:.7;stroke-opacity:.4}
 .lbl.sel{height:19px;font-size:12px;padding:0 6px;background:var(--ink);color:#000;z-index:3}.lbl.sel>i{width:8px;height:8px}.lbl.sel .a{color:#4a4a47}
@@ -287,7 +295,7 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
       </div>
       <div class="ov" id="bottom">
         <div id="phase"></div>
-        <div id="selbar" hidden><span id="sb-name"></span><span id="sb-info"></span><button type="button" id="sb-follow">追尾する</button><a class="btn" id="sb-vod" target="_blank" rel="noopener">この時刻の配信</a><button type="button" id="sb-clear" title="選択をやめる（Esc）" aria-label="選択をやめる"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+        <div id="selbar" hidden><span id="sb-name"></span><span id="sb-info"></span><button type="button" id="sb-follow">追尾する</button><button type="button" id="sb-see">配信を並べる</button><a class="btn" id="sb-vod" target="_blank" rel="noopener" hidden></a><button type="button" id="sb-clear" title="選択をやめる（Esc）" aria-label="選択をやめる"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
         <div id="legend" hidden></div>
       </div>
     </section>
@@ -325,7 +333,9 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
       <dt>右ドラッグ</dt><dd>動かす（Shift＋ドラッグでも）</dd>
       <dt>ホイール・ピンチ</dt><dd>カーソルの所へ寄る・離れる</dd>
       <dt>人や名札を押す</dt><dd>選んで追いかける。もう一度押すか、何もない所か、Escでやめる</dd>
-      <dt>出来事を押す</dt><dd>その3秒前へ飛ぶ</dd>
+      <dt>選んだ人の配信</dt><dd>下のボタンで、同じ画面の窓に出す。おまかせのときは、その人に固定</dd>
+      <dt>出来事を押す</dt><dd>その3秒前へ飛ぶ。倒した人・倒れた人の名前を押すと、その人を追いかける</dd>
+      <dt>枠のある名札</dt><dd>いま配信の窓に映っている人</dd>
       <dt>配信の映像を押す</dt><dd>3Dと全部の配信を、まとめて再生・停止</dd>
       <dt>スペース</dt><dd>再生・停止</dd>
       <dt>← →</dt><dd>5秒ずつ動かす。Shiftを押しながらで30秒</dd>

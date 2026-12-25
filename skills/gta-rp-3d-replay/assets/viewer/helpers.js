@@ -53,3 +53,26 @@ export const yl = (t, spot, more = {}, d = [0, 0, 0]) => {
   const [fw, lt, z] = typeof spot === 'string' ? DECK[spot] : spot;
   return { t, rel: 'YL', fw: fw + d[0], lt: lt + d[1], z: z + d[2], mode: 'foot', ...more };
 };
+
+// ---- 「同じ持ち場」の判定。台本（director.mjs）と画面（app.js の固定した窓）で、同じ決まりを使う。
+// p, q = { x, y, z, mode, sp 速さ(m/秒), flat 高さが分からないとき true }。返り値は 0（別の場所）〜 1（同じ場所）
+const ramp = (d, a, b) => Math.min(1, Math.max(0, (b - d) / (b - a)));
+export function samePost(p, q) {
+  const d = Math.hypot(p.x - q.x, p.y - q.y, p.flat || q.flat ? 0 : 2 * (p.z - q.z)); // 階が違えば別の場所なので、高さの差は2倍に数える
+  if (p.mode === 'heli' || q.mode === 'heli') return ramp(d, 8, 16); // ヘリと地上は別の見え方。同じ機体の2人だけを同じとみる
+  return p.sp > 8 && q.sp > 8 ? ramp(d, 45, 90) : ramp(d, 25, 45); // 一緒に走っている車どうしは、少し離れていても同じ
+}
+
+// ---- 出来事と「だれがだれを倒したか」（data.js の KILLS）を結びつける。画面と台本（director.mjs）と点検で、同じ決まりを使う。
+// e.kills = その出来事で倒れた人の分だけ [{ t, id 倒れた人, by [倒した人…], how 手段, sure 確かなら true }]
+// e.fell = その出来事で倒れた人。e.sides = どの陣営の出来事か（ダウンは倒れた側、ほかは出てくる人の陣営）。人の出てこない出来事は、data.js に side: 'police' のように書く。書かなければ、陣営は付かない
+export const clock = (s) => { const [h, m, q] = String(s).split(':').map(Number); return h * 3600 + m * 60 + q; }; // '0:53:36' → 秒
+export function linkEvents({ EVENTS, ACTORS, TEAMS, KILLS = [] }) {
+  const team = new Map(ACTORS.map((a) => [a.id, a.team])), loose = [];
+  const near = (id, t) => EVENTS.filter((e) => (e.type === 'down' || e.type === 'attack') && e.actors?.includes(id) && Math.abs(e.t - t) <= 12).sort((p, q) => Math.abs(p.t - t) - Math.abs(q.t - t))[0];
+  for (const e of EVENTS) { e.kills = []; e.fell = []; }
+  for (const [at, id, by, how = '銃', sure = '推定'] of KILLS) { const t = clock(at), e = near(id, t); if (e) e.kills.push({ t, id, by, how, sure: sure === '確か' }); else loose.push([at, id]); }
+  for (const a of ACTORS) a.states.forEach((s, n, S) => { const e = n && s.state !== 'alive' && S[n - 1].state === 'alive' && near(a.id, s.t); if (e && !e.fell.includes(a.id)) e.fell.push(a.id); });
+  for (const e of EVENTS) { const T = e.side ? [e.side].flat() : (e.fell.length ? e.fell : e.actors || []).map((id) => team.get(id)); e.sides = TEAMS.map((t) => t[0]).filter((t) => T.includes(t)); }
+  return loose;
+}

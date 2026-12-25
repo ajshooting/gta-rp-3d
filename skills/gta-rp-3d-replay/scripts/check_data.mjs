@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve, dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { madeOf } from './made.mjs';
+import { linkEvents, clock } from '../assets/viewer/helpers.js';
 const m = await import(pathToFileURL(resolve(process.argv[2]))), ids = new Set(m.ACTORS.map((a) => a.id));
 const f = (t) => `${Math.floor(t / 3600)}:${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 const LIM = { foot: 9, diver: 8, lying: 9, boat: 50, pboat: 50, car: 75, bike: 75, heli: 90 }, STATES = ['alive', 'down', 'dead', 'hospital', 'arrested', 'unknown'];
@@ -31,7 +32,16 @@ if (odd.length) console.log(`注意 不自然な動き ${odd.length}か所（引
   const E = new Map(m.ACTORS.map((a) => [a.id, new Set(a.keys.map((k) => k.with).filter(Boolean))]));
   for (const id of ids) { const R = new Set(E.get(id)); for (const x of R) for (const y of E.get(x) || []) R.add(y); if (R.has(id)) ng(id, '同乗の相手が輪になっている:', [...R].join(' ')); }
 }
-for (const e of m.EVENTS) { for (const id of e.actors || []) if (!ids.has(id)) ng('出来事', f(e.t), 'いない人:', id); if (e.t < m.SCENE.start || e.t > m.SCENE.end) ng('出来事', f(e.t), '範囲の外'); }
+for (const e of m.EVENTS) { for (const id of e.actors || []) if (!ids.has(id)) ng('出来事', f(e.t), 'いない人:', id); for (const q of [e.side || []].flat()) if (!m.TEAMS.some((t) => t[0] === q)) ng('出来事', f(e.t), 'side が TEAMS に無い:', q); if (e.t < m.SCENE.start || e.t > m.SCENE.end) ng('出来事', f(e.t), '範囲の外'); }
+{ // だれがだれを倒したか
+  const K = m.KILLS || [], who = new Map(m.ACTORS.map((a) => [a.id, a])); for (const [at, id, by, how, sure] of K) {
+    if (!Number.isFinite(clock(at))) ng('KILLS', at, '時刻が読めない'); for (const q of [id, ...by]) if (!ids.has(q)) ng('KILLS', at, 'いない人:', q);
+    for (const q of by) if (who.get(q)?.team === who.get(id)?.team) ng('KILLS', at, '同じ陣営どうし:', q, '→', id); if (!by.length || !how || !['確か', '推定'].includes(sure) || (by.length > 1 && sure === '確か')) ng('KILLS', at, '書き方:', id);
+    if (!who.get(id)?.states.some((s) => s.state !== 'alive' && Math.abs(s.t - clock(at)) <= 3)) ng('KILLS', at, 'その時刻に倒れていない:', id);
+    for (const q of by) { const st = who.get(q)?.states.filter((s) => s.t <= clock(at) - 4).at(-1); if (st && st.state !== 'alive') ng('KILLS', at, '倒した人が、もう倒れている:', q); }
+  }
+  for (const [at, id] of linkEvents(m)) ng('KILLS', at, '12秒以内に、その人のダウンの出来事が無い:', id);
+}
 if (m.HOLE && !m.HOLE.room) { // 地下のある場面
   const { UNDER } = await import(new URL('map.js', pathToFileURL(resolve(process.argv[2])))).catch((e) => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; console.log('地図データが無いので、地下の形は見ていない'); return { UNDER: true }; }); if (!UNDER) ng('HOLE があるのに、map.js に UNDER が無い');
   const loose = m.ACTORS.filter((a) => a.keys.some((k) => ['foot', 'car', 'bike', 'lying'].includes(k.mode) && Number.isFinite(k.z) && k.z < 24 && Math.hypot(k.x - m.HOLE.x, k.y - m.HOLE.y) < m.HOLE.r && !k.tight)).map((a) => a.id);

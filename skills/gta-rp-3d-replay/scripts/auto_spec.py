@@ -178,6 +178,7 @@ export const ROSTER = {J([{"name": q["name"], "note": q["skip"]} for k, q in Q.i
 export const EVENTS = [
 {chr(10).join(ev)}
 ];
+export const KILLS = []; // だれがだれを倒したか。[倒れた時刻, 倒れた人, [倒した人], 手段, '確か' か '推定']。機械では決められないので、measure.md の「だれが倒したか」の手順で書く
 export const PHASES = [{{ t: 0, text: '' }}];
 export const SKIPS = [];
 export const PROPS = [];

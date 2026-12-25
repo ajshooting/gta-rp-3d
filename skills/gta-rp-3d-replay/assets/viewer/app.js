@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { DATA, MASK, TERRAIN, ROOFS, BLOCKS, ROOM, PLAN, SHOTS, NO_MAP } from './scene.js';
 import { buildRoom, roomFloors, roomHole, roomToWorld } from './room.js';
-import { DECK_LABELS } from './helpers.js';
+import { DECK_LABELS, samePost, linkEvents } from './helpers.js';
 import { PIER } from './places.js';
 import { VodPlayer, vodUrl, drainPool } from './players.js';
 import { CameraControls } from './controls.js';
@@ -15,6 +15,7 @@ const HOLE = DATA.HOLE || (ROOM ? roomHole(ROOM) : null); // 中を見せる円�
 if (ROOM) PLACES.labels = [...(PLACES.labels || []), ...roomFloors(ROOM).flatMap((f) => (f.labels || []).map(([name, x, y], k) => { const [wx, wy] = roomToWorld(ROOM, x, y); return { id: `room${f.id}${k}`, name, x: wx, y: wy, z: ROOM.z + f.z + 2.4, under: true, near: ROOM.near || 110 }; }))];
 ACTORS.forEach((a, i) => { a.css = `var(--c${i})`; }); // 画面の部品の色。中身は paintColors が入れる
 EVENTS.sort((p, q) => p.t - q.t); // 一覧と「いま」の印は時刻順が前提
+linkEvents(DATA); // どちらの陣営の出来事か（e.sides）と、だれがだれを倒したか（e.kills）
 
 {
 // ---------------------------------------------------------------- helpers
@@ -754,7 +755,7 @@ const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 $('labels').append(lines, plabels);
 const labelSize = new ResizeObserver((es) => { for (const e of es) { const b = e.borderBoxSize[0]; e.target.lb.w = b.inlineSize; e.target.lb.h = b.blockSize; } });
 function makeLabel(a) {
-  const el = document.createElement('div'); el.className = 'lbl'; el.dataset.id = a.id; el.style.setProperty('--c', a.css);
+  const el = document.createElement('div'); el.className = 'lbl'; el.dataset.id = a.id; el.style.setProperty('--c', a.css); el.style.setProperty('--tc', teamColor(a));
   el.innerHTML = `<i></i><span class="n">${esc(a.name)}</span><span class="s"></span><span class="a"></span>`;
   const line = document.createElementNS('http://www.w3.org/2000/svg', 'line'); line.style.stroke = a.css; lines.appendChild(line);
   el.lb = { el, line, w: 70, h: 18, slot: null, ox: 0, oy: 0, on: false, sEl: el.children[2], aEl: el.children[3], st: '', al: '' };
@@ -792,6 +793,14 @@ function buildActors() {
 // 色分け：人ごとの色（data.js の color）か、陣営の色（TEAMS）か。陣営の色のときは、乗り物も塗る
 const teamColor = (a) => (TEAMS.find((t) => t[0] === a.team) || [])[3] || '#888';
 const colorOf = (a) => (state.duo ? teamColor(a) : a.color);
+const byId = new Map(ACTORS.map((a) => [a.id, a])), sideOf = (id) => TEAMS.find((t) => t[0] === id) || ['', '', '', '#888'];
+const sidesHtml = (e) => e.sides.map((id) => `<b class="side" style="--tc:${sideOf(id)[3]}">${esc(sideOf(id)[1])}</b>`).join('');
+// 倒した人 → 倒れた人。同じ人が続けて倒したものは1行にまとめる。2人以上の候補は「か」でつなぐ
+function killsHtml(e, tag = 'span') {
+  const G = new Map(); for (const k of e.kills) { const id = [k.by, k.how, k.sure].join(); if (!G.has(id)) G.set(id, { ...k, ids: [] }); G.get(id).ids.push(k.id); }
+  const who = (id) => `<${tag}${tag === 'button' ? ` type="button" data-who="${id}" title="${esc(byId.get(id).name)}さんを追う"` : ''} class="who1"><i style="background:${teamColor(byId.get(id))}"></i>${esc(byId.get(id).name)}</${tag}>`;
+  return [...G.values()].map((k) => `<div class="ek">${k.sure ? '' : 'たぶん '}${k.by.map(who).join(' か ')}${k.how === '銃' ? '' : `（${esc(k.how)}）`} <span class="to">→</span> ${k.ids.map(who).join(' ')}</div>`).join('');
+}
 function paintColors() {
   $('legend').hidden = !state.duo; // 人ごとの色のときは、陣営の色の説明を出さない
   ACTORS.forEach((a, i) => {
@@ -802,20 +811,27 @@ function paintColors() {
 }
 
 // ---------------------------------------------------------------- event pulses
-const pulses = [];
+const pulses = [], shotsAt = [];
+const rod = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true), rodCut = new THREE.CylinderGeometry(1, 1, 1, 6, 25, true), UP = new THREE.Vector3(0, 1, 0);
+{ const ix = rodCut.index.array, y = rodCut.attributes.position, keep = []; for (let i = 0; i < ix.length; i += 3) if (Math.floor((Math.min(y.getY(ix[i]), y.getY(ix[i + 1]), y.getY(ix[i + 2])) + 0.5) * 25 + 0.01) % 2 === 0) keep.push(ix[i], ix[i + 1], ix[i + 2]); rodCut.setIndex(keep); }
 function buildPulses() {
   for (const e of EVENTS) {
     if (!['down', 'attack'].includes(e.type)) continue;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: e.type === 'attack' ? 0xffffff : 0xff4d55, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: e.sides.length === 1 ? sideOf(e.sides[0])[3] : '#fff', transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     ring.visible = false; scene.add(ring);
     let flash = null;
     if (e.type === 'attack') { flash = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, depthWrite: false })); flash.visible = false; scene.add(flash); }
     pulses.push({ e, ring, flash });
+    for (const k of e.kills) if (k.by.length === 1) { // 倒した人から倒れた人への線。推定なら、途切れた線
+      const line = new THREE.Mesh(k.sure ? rod : rodCut, new THREE.MeshBasicMaterial({ color: teamColor(byId.get(k.by[0])), transparent: true, depthTest: false }));
+      line.visible = false; line.renderOrder = 20; scene.add(line); shotsAt.push({ k, line }); // 透かした建物（7）より後に描く
+    }
   }
 }
+const focusOf = (e) => e.fell.at(-1) || e.actors?.at(-1); // その出来事の中心の人。だれかが倒れたなら、倒れた人
 function eventPos(e) {
   if (e.actors && e.actors.length) {
-    const o = actorObjs.get(e.actors[e.actors.length - 1]);
+    const o = actorObjs.get(focusOf(e));
     const p = o && actorAt(o.a, e.t);
     if (p) return p;
   }
@@ -843,7 +859,7 @@ function update(t, now) {
     const pos = V(p.x, p.y, p.z);
     o.root.position.copy(pos);
     o.body.rotation.set(0, p.yaw, 0);
-    for (const k in o.models) o.models[k].visible = k === p.mode;
+    const look = p.mode === 'foot' && p.state === 'down' ? 'lying' : p.mode; for (const k in o.models) o.models[k].visible = k === look;
     const heli = o.models.heli;
     if (p.mode === 'heli') {
       heli.rotation.z = -clamp(p.sp / 70, 0, 1) * 0.22; // 速いほど機首を下げる
@@ -903,8 +919,13 @@ function update(t, now) {
     pu.ring.position.copy(v); pu.ring.scale.setScalar(r); pu.ring.material.opacity = Math.max(0, 1 - dt / 9);
     if (pu.flash && pu.flash.visible) { pu.flash.position.copy(v); pu.flash.scale.setScalar(6 + dt * 14); pu.flash.material.opacity = Math.max(0, 0.9 - dt / 2.5); }
   }
-  const te = $('toast');
-  if (toast) { te.hidden = false; te.textContent = `${fmt(toast.t)}  ${toast.title}`; te.className = toast.type === 'attack' ? 'atk' : ''; } else te.hidden = true;
+  for (const { k, line } of shotsAt) { // 倒れる少し前から4秒だけ見せる
+    const dt = t - k.t, p = actorObjs.get(k.by[0]).info, q = actorObjs.get(k.id).info; line.visible = dt > -1 && dt < 4 && !!p && !!q && p.mode !== 'gap' && q.mode !== 'gap'; if (!line.visible) continue;
+    const u = V(p.x, p.y, p.z + 1.5), v = V(q.x, q.y, q.z + 1), d = v.clone().sub(u), L = Math.max(0.1, d.length()), m = u.clone().addScaledVector(d, 0.5), w = 1.1 * 2 * Math.tan(camera.fov * Math.PI / 360) * camera.position.distanceTo(m) / view.clientHeight; // 画面で約2ピクセルの太さ
+    line.position.copy(m); line.scale.set(w, L, w); line.quaternion.setFromUnitVectors(UP, d.divideScalar(L)); line.material.opacity = 0.95 * clamp((4 - dt) / 2, 0, 1);
+  }
+  const te = $('toast'); te.hidden = !toast;
+  if (toast && te.ev !== toast) { te.ev = toast; te.style.setProperty('--tc', toast.sides.length === 1 ? sideOf(toast.sides[0])[3] : 'var(--ink)'); te.innerHTML = `<div class="tt">${fmt(toast.t)}  ${esc(toast.title)}</div>${killsHtml(toast)}`; }
 }
 
 // ---------------------------------------------------------------- 名札の配置
@@ -968,6 +989,7 @@ function layoutLabels(now, dt) {
     uiRects = ['clock', 'tools', 'legend', 'selbar', 'phase'].concat(mode.v === 'float' ? ['fbar'] : []).flatMap((id) => { const e = $(id), k = id === 'tools' ? e.querySelectorAll('button') : id === 'clock' ? e.children : [e]; return [...(k.length ? k : [e])]; })
       .map((e) => e.getBoundingClientRect()).filter((b) => b.width && b.height).map((b) => ({ x: (b.left + b.right) / 2 - r.left, y: (b.top + b.bottom) / 2 - r.top, w: b.width, h: b.height, ui: true }));
   }
+  const onAir = new Set(EMBED ? slots.map((s) => s.actor?.id) : []); // いま配信の窓に映っている人
   for (const o of actorObjs.values()) {
     const lb = o.lb; let on = o.root.visible && !lb.hide;
     if (on) {
@@ -977,7 +999,7 @@ function layoutLabels(now, dt) {
     }
     if (on !== lb.on) { lb.on = on; lb.fresh = on; lb.tx = null; lb.el.style.display = on ? '' : 'none'; lb.line.style.display = 'none'; }
     if (!on) continue;
-    lb.sel = state.sel === o.a.id; act.push(lb);
+    lb.sel = state.sel === o.a.id; act.push(lb); const air = onAir.has(o.a.id); if (air !== !!lb.air) { lb.air = air; lb.el.classList.toggle('air', air); }
     lb.ppm = perM / camera.position.distanceTo(o.root.position);
   }
   if (act.length) { const m = act.map((l) => l.ppm).sort((a, b) => a - b)[act.length >> 1]; zoomedOut = m < (zoomedOut ? MINI_OUT : MINI_IN); }
@@ -991,7 +1013,7 @@ function layoutLabels(now, dt) {
     const sm = !lb.sel && n >= (lb.sm ? 4 : 5);
     if (sm !== !!lb.sm) { lb.sm = sm; lb.el.classList.toggle('sm', sm); }
   }
-  const order = act.filter((l) => l.sel).concat(act.filter((l) => !l.sel)), placed = [], leads = [], soft = [], tick = Math.floor(now / 100);
+  const order = act.sort((p, q) => q.sel * 2 + q.air - p.sel * 2 - p.air), placed = [], leads = [], soft = [], tick = Math.floor(now / 100);
   layoutPlaces(perM, W2, H2, placed, soft);
   for (const q of act) soft.push([q.x, q.y + 5, 4, 6, q.mini ? 3 : 10, q]); // ほかの人の印を隠さない
   for (const u of uiRects) soft.push([u.x, u.y, u.w / 2, u.h / 2, 60]);      // ボタンや時計はよける。本人がその下にいるときは、遠くへ追い出さない
@@ -1059,10 +1081,11 @@ function setFollow(v) { if (v) setCam(false); state.follow = !!(v && state.sel);
 let followPrev = null;
 // ---- 視点おまかせ：plan.js の SHOTS で決めた「騒がしい場所」の人たちが、ちょうど収まるように寄る。自分で動かしたら切れる
 const cam = { id: null, p: new THREE.Vector3(), d: 0 }, calm = matchMedia('(prefers-reduced-motion:reduce)');
-function setCam(v) { v = !!(v && SHOTS && SHOTS.length); if (v === !!state.cam) return; state.cam = v; cam.id = null; if (v) setFollow(false); $('t-cam').classList.toggle('on', v); $('t-cam').setAttribute('aria-pressed', v); }
+const shotList = () => (Array.isArray(SHOTS) ? SHOTS : SHOTS && (SHOTS[mode.tempo] || Object.values(SHOTS)[0])) || []; // 配信の窓に合わせてあるので、切り替わる早さごとに別の台本
+function setCam(v) { v = !!(v && shotList().length); if (v === !!state.cam) return; state.cam = v; cam.id = null; if (v) setFollow(false); $('t-cam').classList.toggle('on', v); $('t-cam').setAttribute('aria-pressed', v); }
 function autoCam(dt) {
   if (!state.cam) return; if (ctl.mode && ctl.moved >= 4) { setCam(false); return; }
-  let i = 0; while (i + 1 < SHOTS.length && SHOTS[i + 1][0] <= state.t) i++; let id = SHOTS[i][1]; const o = id === '*' ? null : actorObjs.get(id);
+  const S = shotList(); let i = 0; while (i + 1 < S.length && S[i + 1][0] <= state.t) i++; const id = S[i][1], o = id === '*' ? null : actorObjs.get(id);
   if (o && !(o.info && o.info.mode !== 'gap')) return; // その人が地図の外なら、いまの場所のまま
   let from, to, d;
   if (!o) [to, from] = PRESETS[CAMERAS[0].id]();
@@ -1179,17 +1202,19 @@ function updateSelBar() {
   put($('sb-name'), `<i style="background:${a.css}"></i>${esc(a.name)}`);
   put($('sb-info'), p ? `${p.state === 'alive' ? '' : esc(STATE_JA[p.state] || p.state) + '、'}${esc(p.mode === 'ride' && p.note ? p.note : MODE_JA[p.mode] || '')}${p.mode === 'heli' ? `、高度 ${Math.round(p.z)}m` : ''}` : 'まだ位置データなし');
   $('sb-follow').classList.toggle('on', state.follow); $('sb-follow').setAttribute('aria-pressed', state.follow); put($('sb-follow'), state.follow ? '追尾中' : '追尾する');
-  const lk = $('sb-vod'); const wu = watchUrl(a); lk.hidden = !wu; if (wu) lk.href = wu; put(lk, a.vod ? 'この時刻の配信' : '近い場面の動画');
+  // 窓に出せる人はその場の窓へ。出せない人（限定配信・切り抜きだけ・埋め込めない場所）だけ、別のタブで開く
+  const can = EMBED && WATCH.includes(a), lk = $('sb-vod'), wu = can ? null : watchUrl(a), b = $('sb-see'); lk.hidden = !wu; if (wu) { lk.href = wu; put(lk, a.vod ? '別タブで配信' : '別タブで近い場面'); }
+  b.hidden = !can; if (can) { const [on, say] = vodSay(a.id), full = !on && mode.v === 'hand' && filled().length >= NSLOT; put(b, full ? '配信を入れ替える' : say); b.title = full ? 'いちばん前に開いた窓と入れ替えます' : ''; }
 }
 
 // ---------------------------------------------------------------- UI: events
 function renderEvents() {
   $('events').innerHTML = EVENTS.map((e, n) => `<div class="evt k-${e.type}" data-n="${n}">
-    <div class="et">${fmt(e.t)}</div><i class="mk"></i>
-    <div><div class="ex">${esc(e.title)}</div>${e.src ? `<div class="es">${esc(e.src)}</div>` : ''}${e.url ? `<div class="es"><a href="${esc(e.url)}" target="_blank" rel="noopener">クリップを開く</a></div>` : ''}</div>
+    <div class="et">${fmt(e.t)}${sidesHtml(e)}</div>
+    <div><div class="ex">${esc(e.title)}</div>${killsHtml(e, 'button')}${e.src ? `<div class="es">${esc(e.src)}</div>` : ''}${e.url ? `<div class="es"><a href="${esc(e.url)}" target="_blank" rel="noopener">クリップを開く</a></div>` : ''}</div>
   </div>`).join('');
   const span = SCENE.end - SCENE.start;
-  $('marks').innerHTML = EVENTS.map((e, n) => `<span class="k-${e.type}" data-n="${n}" title="${esc(fmt(e.t) + ' ' + e.title)}" style="left:${((e.t - SCENE.start) / span * 100).toFixed(2)}%"></span>`).join('');
+  $('marks').innerHTML = EVENTS.map((e, n) => `<span class="k-${e.type}" data-n="${n}" title="${esc([fmt(e.t), e.sides.map((id) => sideOf(id)[1]).join('と'), e.title].filter(Boolean).join(' '))}" style="left:${((e.t - SCENE.start) / span * 100).toFixed(2)}%${e.sides.length ? `;--a:${sideOf(e.sides[0])[3]};--b:${sideOf(e.sides.at(-1))[3]}` : ''}"></span>`).join('');
   let ticks = '';
   const stepT = span > 1800 ? 300 : 120;
   for (let t = SCENE.start; t <= SCENE.end; t += stepT) ticks += `<span${Math.round((t - SCENE.start) / stepT) % 2 ? ' class=o' : ''} style="left:${((t - SCENE.start) / span * 100).toFixed(2)}%">${fmt(t).slice(0, 5)}</span>`;
@@ -1279,13 +1304,16 @@ function buildSlots() {
   slots.forEach((_, n) => renderSlot(n)); refreshSlots();
 }
 // 窓の数に合わせて、空きの出し方・一覧のボタン・並べ方を直す
+const vodSay = (id) => { // その人の配信が出ているか（おまかせでは固定しているか）と、ボタンの言葉
+  const s = slots.find((q) => q.actor && q.actor.id === id), on = mode.v === 'float' ? fl.ids.has(id) : mode.v === 'auto' ? !!(s && s.pinned) : !!s;
+  return [on, mode.v === 'float' ? (on ? '名前の上から消す' : '名前の上に出す') : mode.v === 'auto' ? (on ? '固定をはずす' : 'この人に固定') : on ? '配信を閉じる' : '配信を並べる'];
+};
 function refreshSlots() {
   const n = filled().length, free = slots.findIndex((s) => !s.actor);
   slots.forEach((s, k) => { slotBox(k).hidden = !s.actor && !(mode.v === 'hand' && k === free && (n === 0 || n === 3)); paintSlot(k); });
   $('addwin').hidden = mode.v !== 'hand' || !(n === 1 || n === 2); if (!$('addwin').hidden) $('addwin').innerHTML = pickerHtml('', 'もう1つ並べる');
   document.querySelectorAll('[data-vod]').forEach((b) => {
-    const id = b.dataset.vod, s = slots.find((q) => q.actor && q.actor.id === id), on = mode.v === 'float' ? fl.ids.has(id) : mode.v === 'auto' ? !!(s && s.pinned) : !!s;
-    const say = mode.v === 'float' ? (on ? '名前の上から消す' : '名前の上に出す') : mode.v === 'auto' ? (on ? '固定をはずす' : 'この人に固定') : on ? '配信を閉じる' : '配信を並べる', small = b.classList.contains('ib');
+    const [on, say] = vodSay(b.dataset.vod), small = b.classList.contains('ib');
     b.classList.toggle('on', on); if (small) { put(b, ico(on ? 'winon' : 'win')); b.setAttribute('aria-label', `${b.dataset.nm}：${say}`); } else b.textContent = say; b.disabled = mode.v === 'hand' && !on && n >= NSLOT;
     b.title = b.disabled ? '4つとも使っています。窓の名前から切り替えられます' : small ? say : '';
   });
@@ -1325,6 +1353,17 @@ function setMode(v) {
 const planTeams = () => { // 「上がA、下がB。」：台本が2陣営2窓ずつのときだけ書く
   const L = PLAN[mode.tempo].map((l) => l[0]), nm = (id) => (TEAMS.find((t) => t[0] === id) || [])[1]; return L.length === 4 && L[0] === L[1] && L[2] === L[3] && L[0] !== L[2] ? `上が${nm(L[0])}、下が${nm(L[2])}。` : '';
 };
+// 固定した窓と同じ人・同じ持ち場の味方が来る番なら、代わりに、固定した窓に出るはずだった人を出す（台本では、味方の2窓が別の場所になっているので）
+const planMemo = new Map();
+function planned(P, n, i) {
+  const L = P[n], id = L[i][1], pins = slots.map((s, k) => [s, k]).filter(([s, k]) => s.pinned && s.actor && k !== n && P[k] && P[k][0] === L[0] && s.actor.team === L[0]); if (!pins.length) return id;
+  const key = [mode.tempo, n, i, ...pins.map(([s, k]) => k + s.actor.id)].join(); if (planMemo.has(key)) return planMemo.get(key);
+  const t0 = L[i][0], t1 = L[i + 1] ? L[i + 1][0] : SCENE.end, up = (p) => p && p.state === 'alive' && p.mode !== 'gap';
+  const part = (x, ok) => { const a = ACTORS.find((q) => q.id === x); let c = 0, m = 0; for (let t = t0 + 1; t < t1; t += 4) { m++; if (ok(actorAt(a, t), t)) c++; } return c / m; }; // その区切りのうち、ok な時間の割合
+  const clash = (x) => pins.some(([s]) => s.actor.id === x || part(x, (p, t) => { const q = actorAt(s.actor, t); return up(p) && up(q) && samePost(p, q) >= 0.5; }) > 0.5);
+  const len = {}; for (const [, k] of pins) for (let j = 1; j < P[k].length; j++) { const d = Math.min(t1, P[k][j + 1] ? P[k][j + 1][0] : SCENE.end) - Math.max(t0, P[k][j][0]); if (d > 0) len[P[k][j][1]] = (len[P[k][j][1]] || 0) + d; }
+  const to = !clash(id) ? id : [...Object.keys(len).sort((a, b) => len[b] - len[a]), ...WATCH.filter((a) => a.team === L[0]).map((a) => a.id)].find((x) => !clash(x) && part(x, up) > 0.8) || id; planMemo.set(key, to); return to;
+}
 function autoStep(now) {
   if (mode.v !== 'auto') return;
   const P = PLAN[mode.tempo], t = state.t, jumped = auto.t == null || Math.abs(t - auto.t) > 2 + (now - auto.at) / 1000 * 1.5; auto.t = t; auto.at = now;
@@ -1335,8 +1374,8 @@ function autoStep(now) {
     const s = slots[n]; if (!s || s.pinned || slotBox(n).contains(document.activeElement) && document.activeElement.matches('select')) return;
     let i = 1; while (i + 1 < L.length && L[i + 1][0] <= t) i++;
     if (cold && L[i + 1] && L[i + 1][0] - t < 8) i++; // すぐ切り替わる所へ飛んだときは、次の人から始める
-    const id = L[i][1], nx = L[i + 1], shown = (x) => slots.some((q, k) => k !== n && q.actor && q.actor.id === x);
-    if (!s.actor || (s.actor.id !== id && !(nx && s.actor.id === nx[1]))) {
+    const id = planned(P, n, i), nx = L[i + 1] && [L[i + 1][0], planned(P, n, i + 1)], shown = (x) => slots.some((q, k) => k !== n && q.actor && q.actor.id === x);
+    if (!s.actor || (s.actor.id !== id && !(nx && s.actor.id === nx[1] && nx[0] - t < 9))) { // 次の人がもう映っていてよいのは、切り替えの直前だけ（上の cold）
       if (shown(id) || (!cold && s.actor && now - s.since < 8000)) return; // 固定した窓と同じ人は出さない。出したばかりなら待つ
       if (s.next && s.next.actor.id === id) swapNext(n); else if (cold || !s.actor || !state.playing || !s.next) { s.actor = WATCH.find((x) => x.id === id); s.muted = s.actor ? s.muted : false; renderSlot(n); refreshSlots(); }
     } else if (nx && state.playing && s.actor.id !== nx[1] && !s.next && !shown(nx[1])) {
@@ -1376,7 +1415,7 @@ function syncFloats() { // 選んだ人に合わせて足し引きする。枠�
 const autoSize = () => { const n = fl.ids.size; return Math.round((n <= 3 ? 200 : n <= 6 ? 160 : n <= 12 ? 120 : 92) * clamp(view.clientWidth / 1400, 0.8, 1.25)); };
 function findMain(t) { // 見どころの人：おまかせの台本でいま映る人と、もうすぐ（または直前に）倒す・倒れる人
   fl.main.clear(); if (PLAN) for (const L of PLAN[mode.tempo]) { let i = 1; while (i + 1 < L.length && L[i + 1][0] <= t) i++; fl.main.add(L[i][1]); }
-  for (const e of EVENTS) if (e.type !== 'info' && e.t > t - 5 && e.t < t + 8) for (const id of e.actors || []) fl.main.add(id);
+  for (const e of EVENTS) if (e.type !== 'info' && e.t > t - 5 && e.t < t + 8) for (const id of [...(e.actors || []), ...e.kills.flatMap((k) => k.by)]) fl.main.add(id);
 }
 function rankOf(a, t) {
   if (state.sel === a.id) return 2; let s = a.states[0]; for (const q of a.states) if (q.t <= t) s = q;
@@ -1468,7 +1507,7 @@ function buildPicker() {
   box.addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g; fl.ids = new Set(WATCH.filter((a) => g === 'all' || a.team === g).map((a) => a.id)); syncFloats(); });
 }
 function bindModes() {
-  $('t-cam').hidden = !(SHOTS && SHOTS.length); $('t-cam').addEventListener('click', () => setCam(!state.cam));
+  $('t-cam').hidden = !shotList().length; $('t-cam').addEventListener('click', () => setCam(!state.cam));
   $('modes').hidden = !EMBED || !WATCH.length; document.querySelector('[data-mode="auto"]').hidden = !PLAN;
   $('modes').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
   if (PLAN) $('tempo').innerHTML = Object.keys(PLAN).map((k) => `<option${k === mode.tempo ? ' selected' : ''}>${esc(k)}</option>`).join('');
@@ -1486,10 +1525,18 @@ function toggleVod(id) {
   if (mode.v === 'float') { fl.ids.has(id) ? fl.ids.delete(id) : fl.ids.add(id); syncFloats(); refreshSlots(); return; }
   if (mode.v === 'auto') {
     const k = slots.findIndex((s) => s.actor && s.actor.id === id); if (k >= 0) { slots[k].pinned = !slots[k].pinned; if (slots[k].pinned) dropNext(slots[k]); paintSlot(k); refreshSlots(); return; }
-    const team = WATCH.find((x) => x.id === id).team, c = PLAN[mode.tempo].map((L, n) => n).filter((n) => PLAN[mode.tempo][n][0] === team), n = c.find((q) => !slots[q].pinned) ?? c[0]; putActor(n, id); slots[n].pinned = true; paintSlot(n); refreshSlots(); return;
+    // 入れる窓：同じ陣営の、固定していない窓。同じ持ち場を映している窓があれば、それと入れ替える。全部固定してあれば、いちばん前に固定した窓
+    const a = WATCH.find((x) => x.id === id), all = PLAN[mode.tempo].map((L, n) => n), own = all.filter((n) => PLAN[mode.tempo][n][0] === a.team), c = own.length ? own : all, p = actorAt(a, state.t), near = (n) => { const q = slots[n].actor && actorAt(slots[n].actor, state.t); return p && q ? samePost(p, q) : 0; };
+    const free = c.filter((q) => !slots[q].pinned).sort((x, y) => near(y) - near(x)), n = free[0] ?? c.sort((x, y) => slots[x].since - slots[y].since)[0]; putActor(n, id); slots[n].pinned = true; paintSlot(n); refreshSlots(); return;
   }
   const k = slots.findIndex((s) => s.actor && s.actor.id === id);
   if (k >= 0) putActor(k, null); else { const f = slots.findIndex((s) => !s.actor); if (f >= 0) putActor(f, id); }
+}
+
+// 画面下の「選択中」バーから。4つとも使っていたら、いちばん前に開いた窓と入れ替える
+function seeVod(id) {
+  if (mode.v === 'hand' && filled().length >= NSLOT && !vodSay(id)[0]) putActor(slots.reduce((m, s, k) => (s.since < slots[m].since ? k : m), 0), id); else toggleVod(id);
+  updateSelBar();
 }
 
 // ---- 画面の分け方：std 3D中心 / half 半分ずつ / big 配信中心。境目はドラッグでも動かせる
@@ -1638,8 +1685,8 @@ function bindUI() {
   $('events').addEventListener('click', (e) => {
     if (e.target.closest('a')) return;
     const d = e.target.closest('.evt'); if (!d) return;
-    const ev = EVENTS[+d.dataset.n]; seek(ev.t - 3); if (state.cam) return; // 視点おまかせのときは、寄るのも任せる
-    if (ev.actors && ev.actors.length) select(ev.actors[ev.actors.length - 1], true);
+    const ev = EVENTS[+d.dataset.n], who = e.target.closest('[data-who]'); seek(ev.t - 3); if (who) { select(who.dataset.who, true); return; } if (state.cam) return; // 名前を押したら、その人を追う。視点おまかせのときは、寄るのも任せる
+    if (ev.actors && ev.actors.length) select(focusOf(ev), true);
     else camPreset(CAMERAS[0].id);
   });
   $('actors').addEventListener('click', (e) => {
@@ -1652,6 +1699,7 @@ function bindUI() {
   document.querySelectorAll('[data-cam]').forEach((b) => b.addEventListener('click', () => camPreset(b.dataset.cam)));
   const tog = (id, key, fn) => $(id).addEventListener('click', () => { state[key] = !state[key]; $(id).classList.toggle('on', state[key]); $(id).setAttribute('aria-pressed', state[key]); fn && fn(); });
   $('sb-follow').addEventListener('click', () => (state.follow ? setFollow(false) : select(state.sel, true)));
+  $('sb-see').addEventListener('click', () => seeVod(state.sel));
   $('sb-clear').addEventListener('click', clearSelection);
   for (const n of ['wheel', 'pointerdown']) $('left').addEventListener(n, () => { listTo = null; }, { passive: true }); // 手で送り始めたら任せる
   bindGestures();
