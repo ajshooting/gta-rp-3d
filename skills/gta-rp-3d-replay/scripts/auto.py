@@ -194,6 +194,17 @@ def measure(z):
     return k, r
 
 
+def watch(z):
+    """仲間の画面を見ている間のコマ番号 [[最初, 最後], …]"""
+    k, B = z; return k, [[a, b] for a, b in rd.spans(rd.watching(rd.sheet(f"{B}/cap/{k}-2.f.webp")), 2, 1)]
+
+
+def unwatch(B, k, q):
+    """見ている間の位置は、相手のもの。本人の測定（measured）から外して、auto/<id>.watch.json へ移す"""
+    f = B / f"measured/{k}.json"; M = json.loads(f.read_text()); W = {i: v for i, v in M["P"].items() if any(a <= int(i) <= b for a, b in q["watch"])}
+    if W: (B / f"auto/{k}.watch.json").write_text(json.dumps(dict(P=W))); M["P"] = {i: v for i, v in M["P"].items() if i not in W}; f.write_text(json.dumps(M))
+
+
 def pick(P, n, t0, c, down):
     """番地で確かめるコマ：乗り物で動くコマ、測れなかったコマ、前後から外れたコマ、止まっている徒歩は4つに1つ"""
     o = []; I = sorted(int(i) for i, v in P.items() if v[0] >= 0.5)
@@ -237,7 +248,7 @@ def rough(B, c, P):
         while i >= 0: r.append(L[i]); i = b[i]
         return r[::-1]
     for k, q in c["people"].items():
-        L = smooth([(round(t + sh, 1), x, y) for t, x, y in R.get(q.get("slug"), ())])
+        L = smooth([(round(t + sh, 1), x, y) for t, x, y in R.get(q.get("slug"), ()) if not any(q["t0"] + c["step"] * a - 5 <= t + sh <= q["t0"] + c["step"] * b + 5 for a, b in q.get("watch", ()))])  # 粗い記録も配信の画面から作られているので、仲間の画面を見ていた間は使わない
         if k not in no: (B / f"measured/{k}.rough.json").write_text(json.dumps(L))
         elif len(L) > 5:  # 録画を見られない人は、粗い記録だけで出す（一致度 0）
             v = [math.dist(a[1:], b[1:]) / max(1, b[0] - a[0]) for a, b in zip(L, L[1:])]; t0 = c["start"] - 120; q["rough_t0"] = t0; o[k] = [(t, x, y, "C" if max(v[max(0, i - 1) : i + 1]) > 5 else "F", 0) for i, (t, x, y) in enumerate(L)]
@@ -288,16 +299,18 @@ def settle(a, B, c, ex):
         if l[1] - l[0] > 2.5: w["clock"] = f"時計のずれを {l[1] - l[0]:.0f}秒の幅でしか決められなかった（読めたコマが少ない）"
         if u and v and min(u[2], v[2]) >= 6 and max(u[0], v[0]) - min(u[1], v[1]) > 3: w["clock"] = "前半と後半で時計のずれが違う（配信が途中で飛んでいるか、時計の場所が変わっている）"
         if "clock" in w: say("  !!", w["clock"])
-        if has(k, "2.f") and (q["t0"] > c["start"] + 5 or q["t0"] + c["step"] * (q["n"] - 1) < c["end"] - 5): away(*(B / "cap").glob(f"{k}-2.[zfad].*[ab]"), B / f"auto/{k}.json", B / f"measured/{k}.json"); q["near"] = True; q.pop("down", None); say("  !! 動画の開始時刻が大きく違っていたので、2回目を撮り直してください")
+        if has(k, "2.f") and (q["t0"] > c["start"] + 5 or q["t0"] + c["step"] * (q["n"] - 1) < c["end"] - 5): away(*(B / "cap").glob(f"{k}-2.[zfad].*[ab]"), B / f"auto/{k}.json", B / f"measured/{k}.json"); q["near"] = True; q.pop("down", None); q.pop("watch", None); say("  !! 動画の開始時刻が大きく違っていたので、2回目を撮り直してください")
     for k, v in hold.items(): say(f"!! {Q[k]['name']}（{k}）: {v}")
     return SC, hold
 
 
 def go(a):
     f, c = load(a.scene); B = f.parent; (B / "cap").mkdir(exist_ok=True); (B / "measured").mkdir(exist_ok=True); Q = c["people"]
+    if a.from_dir:  # 同じフォルダに残っている、前の場面の切り出しは取り込まない（人の ID は場面をまたいで同じなので、混ざる）
+        s = B / "cap/.seen"; old = {g.name for g in Path(a.from_dir).expanduser().glob("*.txt") if g.stat().st_mtime < B.stat().st_birthtime}; s.write_text("\n".join(sorted(old | set(s.read_text().split("\n") if s.exists() else ()))))
     for d, pat in ((a.from_dir, "gta-*.txt"), (a.from_dir, "mcp-Claude_Browser-*.txt"), (str(B / "cap"), "gta-*.txt")):
         if d: say(run("import_sheets.py", Path(d).expanduser(), B / "cap", pat, ",".join(k + "-" for k in Q)).strip() or f"{d} の {pat}: 新しい画像なし")
-    has = lambda k, n: (B / f"cap/{k}-{n}.webp").exists()
+    has = lambda k, n: (B / f"cap/{k}-{n}.webp").exists() and (B / f"cap/{k}-{n}.meta").exists()  # 撮り直しになった人は .meta だけがどけてある
     for g in [*(B / "cap").glob("*-[12].[fz].webp")]:  # 広告や読み込み中を撮ってしまった、中身のない画像は使わない
         if g.with_suffix(".meta").exists() and g.stat().st_size / (lambda w, h, _, n: w * h * n)(*map(int, g.with_suffix(".meta").read_text().split(",")[:4])) < 0.004: away(g); say(f"!! {g.name}: 中身がほとんど無い画像なので、使わない。切り出しをやり直す")
     with mp.get_context("spawn").Pool(a.workers) as ex:
@@ -313,6 +326,12 @@ def go(a):
         L = [k for k in R if (B / f"auto/{k}.json").exists() and (not (B / f"measured/{k}.json").exists() or '"rough"' in (B / f"measured/{k}.json").read_text())]
         for k, s in ex.imap_unordered(postal, [(k, str(B), c, Q[k], 3 if len(L) == 1 else 2) for k in L]):
             say(f"{Q[k]['name']}: {s.splitlines()[0]}"); (B / f"auto/{k}.log").write_text(s)
+        for k, r in ex.imap_unordered(watch, [(k, str(B)) for k in R if "watch" not in Q[k]]):
+            Q[k]["watch"] = r
+            if r: say(f"{Q[k]['name']}: 仲間の画面を見ている間は、本人の位置として使わない {[(sp.HM(Q[k]['t0'] + c['step'] * a), sp.HM(Q[k]['t0'] + c['step'] * b)) for a, b in r]}")
+        for k in R:
+            if Q[k]["watch"] and (B / f"measured/{k}.json").exists(): unwatch(B, k, Q[k])
+        keep(f, c)
     if eye := [k for k in Q if not SC[k] and has(k, "1.f") and not Q[k].get("skip")]: say(f"\n次にすること：{len(eye)}人（{' '.join(eye)}）の {B / 'cap'}/look-*.jpg を見て、{B / 'screens.json'} の場所を直し、\"ok\": true を付けて、もう一度 go。見ずに進めるなら go --auto")
     if J: say(f"\n次にすること：{len(J)}人ぶんの切り出し。配信ページ（1080p）を開いて、開発者ツールのコンソールに {B / 'cap/job.js'} の中身を貼り、G.auto() を実行。G.msg が「終わり」になったら G.save()。保存したファイルを {B / 'cap'} に入れて、もう一度 go")
     for v, (k, n) in J.items(): q = Q[k]; say("  ", q["name"], {"youtube": f"https://www.youtube.com/watch?v={v}", "twitch": f"https://www.twitch.tv/videos/{v}"}.get(q["platform"], v), f"（{n}回目）")

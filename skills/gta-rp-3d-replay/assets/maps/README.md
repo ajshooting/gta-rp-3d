@@ -5,6 +5,7 @@ GTA5 のデータから作った地図は、権利が Rockstar Games にあり�
 | ファイル | リポジトリに | 作り方 |
 | --- | --- | --- |
 | `vangelico-vcr/room.js` | ある | 宝石店の店内。配信の景色と測った位置から起こした自作 |
+| `pacific-vcr/room.js` | ある | パシフィック銀行の中。同上 |
 | `union-underground/zones.json` | ある | 地下の区画の色分け |
 | `los-santos/mapmask.js` | ない | `scripts/make_mask.py`（海・道路・建物などの区分） |
 | `los-santos/navgrid.npz` `terrain.js` | ない | 歩ける床のデータから（`scripts/floor.py extract`、`scripts/terrain.py`） |

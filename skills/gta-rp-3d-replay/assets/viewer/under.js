@@ -73,7 +73,7 @@ function buildPit(g, V, hole, groundZ) { // 地表をくり抜いた穴の側面
 }
 
 // 地表の材質に「円の中だけ消す（面）」「円の中だけ薄く残す（影）」を足す
-export function cutMaterial(mat, uni, ghost, squash = false) { // squash: 穴のまわりの建物を低くして、視界をあける
+export function cutMaterial(mat, uni, ghost, squash = false, box = null) { // squash: 穴のまわりの建物を低くして、視界をあける。box: 円のかわりに、向きのある四角 { x, y（中心）, w, h（半分の幅）, c, s（向き） }
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev && prev(sh, r);
@@ -94,9 +94,10 @@ export function cutMaterial(mat, uni, ghost, squash = false) { // squash: 穴の
         vCut = (modelMatrix * cw).xyz;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uHole; varying vec3 vCut;')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        float inHole = uHole.w * step(distance(vCut.xz, uHole.xy), uHole.z);
+        ${box ? `vec2 bd = vCut.xz - vec2(${box.x.toFixed(2)}, ${box.y.toFixed(2)}); bd = abs(vec2(dot(bd, vec2(${box.c.toFixed(5)}, ${box.s.toFixed(5)})), dot(bd, vec2(${(-box.s).toFixed(5)}, ${box.c.toFixed(5)}))));
+        float inHole = uHole.w * step(bd.x, ${box.w.toFixed(2)}) * step(bd.y, ${box.h.toFixed(2)});` : 'float inHole = uHole.w * step(distance(vCut.xz, uHole.xy), uHole.z);'}
         if (inHole ${ghost ? '<' : '>'} 0.5) discard;`);
   };
-  mat.customProgramCacheKey = () => (ghost ? 'ghost' : 'cut') + (mat.userData.kind || '');
+  mat.customProgramCacheKey = () => (ghost ? 'ghost' : 'cut') + (box ? 'box' : '') + (mat.userData.kind || '');
   return mat;
 }

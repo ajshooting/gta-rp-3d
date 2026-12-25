@@ -6,6 +6,17 @@
    "note": "2026年12月",
    "scenes": [
     {
+     "id": "2026-12-24_0140_pacific_capella",
+     "title": "パシフィック銀行強盗",
+     "crime": "パシフィック銀行",
+     "group": "青ギャング（Capella）",
+     "result": "成功。取り分は約25億",
+     "date": "2026-12-24",
+     "time": "1:38〜2:13",
+     "people": 37,
+     "minutes": 36
+    },
+    {
      "id": "2026-12-19_0150_airport_snow-rabbit",
      "title": "飛行場強盗",
      "crime": "飛行場",

@@ -41,7 +41,7 @@ for (const q of m.SKIPS || []) if (!(q[0] < q[1] && q[2] > 1)) ng('SKIPS', q);
 { // おまかせの台本（director.mjs の出力）
   const dir = dirname(resolve(process.argv[2])), P = existsSync(join(dir, 'plan.js')) ? await import(pathToFileURL(join(dir, 'plan.js'))) : {}, live = new Set(m.ACTORS.filter((a) => a.vod && !a.vod.locked).map((a) => a.id));
   for (const [k, L] of Object.entries(P.PLAN || {})) for (const [team, ...cuts] of L) for (const [t, id] of cuts) if (!live.has(id) || m.ACTORS.find((a) => a.id === id).team !== team) ng('plan.js', k, f(t), '窓に出せない人:', id);
-  for (const [t, id] of P.SHOTS || []) if (id !== '*' && !ids.has(id)) ng('plan.js の視点', f(t), 'いない人:', id);
+  for (const [t, id] of Array.isArray(P.SHOTS) ? P.SHOTS : Object.values(P.SHOTS || {}).flat()) if (id !== '*' && !ids.has(id)) ng('plan.js の視点', f(t), 'いない人:', id);
   if (P.MADE && P.MADE !== madeOf(dir)) console.log('注意 plan.js を作った後に data.js か tracks.js が変わっている。director.mjs を実行し直す');
   if (!P.PLAN && live.size > 1) console.log('注意 plan.js が空。「おまかせ」を使うなら director.mjs を実行する');
 }

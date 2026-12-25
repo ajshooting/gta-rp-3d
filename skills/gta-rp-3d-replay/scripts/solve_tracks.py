@@ -16,7 +16,7 @@ spec.py に書く物:
     seg    [(開始, 終了, 動き, {…})]  動き = foot / car / bike / heli / lying / ride / gap
            {fix: [(時刻, x, y[, z])], fixonly, note, z, alt, with（同乗の相手）, at（倒れた場所）, conf, c, jump, hard}
     drop   [(開始, 終了)]             使わない時間（ダウン後の観戦画面など）
-    room   [(開始, 終了)]             店内にいる時間。床の高さは一定。壁と家具を通り抜けない
+    room   [(開始, 終了[, 階])]       店内にいる時間。その階の床に乗せ、壁と家具を通り抜けない。階は room.js の floors の id（1階だけの店なら省く）。階が変わる所は stairs を通る
     z      [(開始, 終了, 高さ)]       画面の景色で分かっている高さ（屋上など）
     deck   [(開始, 終了)]             橋・高架の上を走る（歩く）時間。高さを DECK の路面にする
     alt    [(時刻, 高さ)]             ヘリの高度
@@ -163,12 +163,12 @@ def heights(P, hint, vehicle, flat=False):
 
 
 # ---- 店内：壁と家具を避けて歩く
-class Room:
+class Floor:
+    """店内の1階ぶん"""
     N = 0.25
 
-    def __init__(self, path):
-        import subprocess
-        R = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", f"import({json.dumps(Path(path).as_uri())}).then(m=>console.log(JSON.stringify(m.ROOM)))"]))
+    def __init__(self, R):
+        R = {**R, "areas": [q for q in R["areas"] if q.get("up", 0) < 0.5]}  # 床より高い所（階段の踊り場など）は見た目だけ
         self.R, self.z = R, R["z"]; t = math.radians(R["rot"]); self.c, self.s = math.cos(t), math.sin(t)
         P = np.array([p for q in R["areas"] for p in q["pts"]]); self.x0, self.y0 = P.min(0) - 0.5; w, h = ((P.max(0) + 0.5 - [self.x0, self.y0]) / self.N).astype(int) + 1
         X = self.x0 + np.arange(w) * self.N; Y = self.y0 + np.arange(h) * self.N; X, Y = np.meshgrid(X, Y); ok = np.zeros(X.shape, bool)
@@ -179,7 +179,7 @@ class Room:
                     m ^= ((ay > Y) != (by > Y)) & (X < (bx - ax) * (Y - ay) / (by - ay) + ax)
             ok |= m
         self.full = np.pad(ok, 12)  # 店の床ぜんぶ（外の人を押し出すのに使う）
-        for ax, ay, bx, by in R["walls"]:
+        for ax, ay, bx, by, *_ in R["walls"]:
             L = math.hypot(bx - ax, by - ay); u = np.clip(((X - ax) * (bx - ax) + (Y - ay) * (by - ay)) / L**2, 0, 1); ok &= np.hypot(X - ax - u * (bx - ax), Y - ay - u * (by - ay)) > 0.3
         for x, y, iw, d, *_ in R["items"]:
             ok &= ~((abs(X - x) < iw / 2 + 0.2) & (abs(Y - y) < d / 2 + 0.2))
@@ -225,7 +225,7 @@ class Room:
         return out
 
     def walk(self, R):
-        """[(t, x, y, c)] → 壁と家具を通らない [(t, x, y, z, c)]"""
+        """[(t, x, y, c)] → 壁と家具を通らない [(t, 店の座標 x, y, z, c)]"""
         o = []
         for t, x, y, c in R:
             j, i = self.cell(*self.local(x, y)); lx, ly = self.local(x, y)
@@ -234,14 +234,65 @@ class Room:
                 r = self.path(o[-1][1], p); d = np.r_[0, np.cumsum([math.dist(u, v) for u, v in zip(r, r[1:])])]; t0 = o[-1][0]
                 o += [(t0 + (t - t0) * float(d[k] / max(d[-1], 0.01)), r[k], c) for k in range(1, len(r) - 1)]
             o.append((t, p, c))
+        return [(t, *p, self.z, c) for t, p, c in o]
+
+    def far(self, p, q):
+        r = self.path(p, q); return sum(math.dist(u, v) for u, v in zip(r, r[1:]))
+
+
+class Room:
+    """店内。階が1つなら room.js の areas などをそのまま、いくつもあれば floors（階ごとの id・z・areas・walls・items）と stairs（階どうしをつなぐ道）を使う"""
+
+    def __init__(self, path):
+        import subprocess
+        R = json.loads(subprocess.check_output(["node", "--input-type=module", "-e", f"import({json.dumps(Path(path).as_uri())}).then(m=>console.log(JSON.stringify(m.ROOM)))"]))
+        L = R.get("floors") or [R]; self.F = {f.get("id", ""): Floor({**{k: R[k] for k in ("x", "y", "rot")}, "walls": [], "items": [], **f, "z": R["z"] + (f["z"] if f is not R else 0)}) for f in L}; self.first = next(iter(self.F)); self.stairs = R.get("stairs", [])
+        self.stairs = [dict(q, pts=[[x, y, R["z"] + z] for x, y, z in q["pts"]]) for q in self.stairs]; self.stairs += [dict(q, **{"from": q["to"], "to": q["from"], "pts": q["pts"][::-1]}) for q in self.stairs]; self.any = self.F[self.first]
+
+    def out(self, x, y, z):
+        """店の外にいる人が、測定のずれで床の上に入っていたら、いちばん近い外へ出す（同じ高さの階だけ）"""
+        for f in self.F.values():
+            if abs(z - f.z) < 3 and f.R.get("out", True): x, y = f.out(x, y)
+        return x, y
+
+    def clear(self, p, q):
+        """2点の間に壁や家具が無いか。階段の途中は、そのまま通す"""
+        f = [k for k, v in self.F.items() if abs(p[2] - v.z) < 0.05 and abs(q[2] - v.z) < 0.05]
+        return self.F[f[0]].clear(self.any.local(*p[:2]), self.any.local(*q[:2])) if f else True
+
+    def route(self, a, b, p, q):
+        """階 a の p から階 b の q まで → [使う階段]（いちばん近い道。階段は乗りつぐこともある）"""
+        best = (1e9, []); st_ = [(0, a, p, [])]
+        while st_:
+            d, f, u, L = st_.pop()
+            if f == b: best = min(best, (d + self.F[f].far(u, q), L), key=lambda v: v[0]); continue
+            for k in self.stairs:
+                if k["from"] == f and k["to"] not in [a] + [w["to"] for w in L]: st_.append((d + self.F[f].far(u, k["pts"][0][:2]) + sum(math.dist(v, w) for v, w in zip(k["pts"], k["pts"][1:])), k["to"], k["pts"][-1][:2], L + [k]))
+        if best[0] == 1e9: raise SystemExit(f"room.js の stairs に、{a} から {b} への道が無い")
+        return best[1]
+
+    def walk(self, R):
+        """[(t, x, y, c, 階)] → 壁と家具を通らず、階が変わる所は階段を通る [(t, x, y, z, c)]"""
+        G, o = [], []
+        for t, x, y, c, f in R:
+            if not G or G[-1][0] != f: G.append((f, []))
+            G[-1][1].append((t, x, y, c))
+        for n, (f, g) in enumerate(G):
+            if n:  # 前の階の最後の点 → 階段 → この階の最初の点。時間は道のりで分ける
+                a, (t0, x0, y0, c0), (t1, x1, y1, c1) = G[n - 1][0], G[n - 1][1][-1], g[0]; p, q = self.any.local(x0, y0), self.any.local(x1, y1); W = []; cur = a
+                for k in self.route(a, f, p, q):
+                    r = self.F[cur].path(p, k["pts"][0][:2]); W += [(*v, self.F[cur].z) for v in r[1:-1]] + [tuple(v) for v in k["pts"]]; p = k["pts"][-1][:2]; cur = k["to"]
+                W += [(*v, self.F[f].z) for v in self.F[f].path(p, q)[1:-1]]; A = o[-1][1:4]; d = np.cumsum([math.dist(u, v) for u, v in zip([A] + W, W + [(*q, self.F[f].z)])])
+                o += [(t0 + (t1 - t0) * float(d[k] / max(d[-1], 0.01)), *W[k], max(c0, c1)) for k in range(len(W))]
+            o += self.F[f].walk(g)
         # 回り道で速くなりすぎた所は、前後の時間へならして、人の歩ける速さにおさめる
-        ts = np.array([q[0] for q in o]); X = np.array([q[1] for q in o]); d = np.r_[0, np.cumsum(np.hypot(*np.diff(X, axis=0).T))] if len(o) > 1 else np.zeros(1); f, b = d.copy(), d.copy()
+        ts = np.array([q[0] for q in o]); X = np.array([q[1:4] for q in o]); d = np.r_[0, np.cumsum(np.sqrt((np.diff(X, axis=0) ** 2).sum(1)))] if len(o) > 1 else np.zeros(1); f, b = d.copy(), d.copy()
         for i in range(1, len(d)):
             f[i] = min(d[i], f[i - 1] + 4.8 * (ts[i] - ts[i - 1]))
         for i in range(len(d) - 2, -1, -1):
             b[i] = max(d[i], b[i + 1] - 4.8 * (ts[i + 1] - ts[i]))
-        m = (f + b) / 2; X = np.c_[np.interp(m, d, X[:, 0]), np.interp(m, d, X[:, 1])]
-        return [(t, *self.world(*p), self.z, c) for (t, _, c), p in zip(o, X.tolist())]
+        m = (f + b) / 2; X = np.stack([np.interp(m, d, X[:, k]) for k in range(3)], 1)
+        return [(q[0], *self.any.world(p[0], p[1]), p[2], q[4]) for q, p in zip(o, X.tolist())]
 
 
 ROOM = Room(SC / spec.ROOM) if getattr(spec, "ROOM", None) else None
@@ -249,8 +300,8 @@ VEH = ("car", "bike", "heli")
 SG = {"foot": (3, 1.2), "car": (5, 4.5), "bike": (5, 5), "heli": (12, 7), "lying": (2, 0.05)}  # 動きごとの、点のばらつき(m)と加速の大きさ
 
 
-def smooth(ob, t0, t1, acc, dt=1.0):
-    """[(t, x, y, ばらつき)] → 行き過ぎない、なめらかな経路（外れた点は捨てる）"""
+def smooth(ob, t0, t1, acc, dt=1.0, still=0):
+    """[(t, x, y, ばらつき)] → 行き過ぎない、なめらかな経路（外れた点は捨てる）。still = 点の間が空いたとき、平均がこの速さ（m/秒）より遅ければ直線でつなぐ"""
     ts = sorted({o[0] for o in ob} | set(np.round(np.arange(t0, t1 + 0.01, dt), 1).tolist())); O = {}
     for o in ob:
         O.setdefault(o[0], []).append(o)
@@ -277,7 +328,13 @@ def smooth(ob, t0, t1, acc, dt=1.0):
             break
         for t, o in bad:
             O[t].remove(o)
-    X, P = run(); used = [t for t in ts if O.get(t)]; i0, i1 = ts.index(used[0]), ts.index(used[-1]); c = lambda i, t: i0 if t < used[0] else i1 if t > used[-1] else i
+    used = [t for t in ts if O.get(t)]
+    for u, v in zip(used, used[1:]):  # 点の間が長く空くと、直前の速さのまま行き過ぎて大きくふくらむ（止まっている人が、壁の向こうまで流れる）
+        p, q = O[u][-1], O[v][0]
+        if v - u >= 8 and math.dist(p[1:3], q[1:3]) < still * (v - u):
+            for t in ts[ts.index(u) + 2 : ts.index(v) - 1 : 2]:
+                f = (t - u) / (v - u); O[t] = [(t, p[1] + (q[1] - p[1]) * f, p[2] + (q[2] - p[2]) * f, min(6, max(p[3], q[3])))]
+    X, P = run(); i0, i1 = ts.index(used[0]), ts.index(used[-1]); c = lambda i, t: i0 if t < used[0] else i1 if t > used[-1] else i
     return [(t, float(X[c(i, t), 0]), float(X[c(i, t), 1]), math.sqrt(P[c(i, t), 0, 0]), min(abs(u - t) for u in used)) for i, t in enumerate(ts)]
 
 
@@ -339,13 +396,25 @@ def person(k):
             auto[-1][1] = t
         else:
             auto.append([t, t, l])
-    seg = []
-    for p, q, m in auto:
+    w = []; long = lambda r: r[2] == "foot" and r[1] - r[0] >= 8
+    for n, (p, q, m) in enumerate(auto):  # 徒歩にはさまれた数秒だけの車は、前後の徒歩にまとめる（徒歩のほうも数秒だけなら、読み違いのことが多いので、まとめない）
+        if m == "car" and q - p < 8 and 0 < n < len(auto) - 1 and long(auto[n - 1]) and long(auto[n + 1]): continue
+        if n > 1 and m == "foot" == auto[n - 2][2] and w[-1][1] == auto[n - 2][1] and w[-1][2] == "foot": w[-1][1] = q
+        else: w.append([p, q, m, {}])
+    auto, w = w, []
+    for p, q, m, o in auto:  # 歩けない速さで離れた徒歩の点の間は、車にする（短い移動は、前後の多数決で徒歩に混ざってしまう）
+        F = [t for t in sorted(P) if p <= t <= q and P[t][4] == "F"] if m == "foot" else []
+        for u, v in zip(F, F[1:]):
+            if (d := math.dist(P[u][1:3], P[v][1:3])) > 60 and 9 < d / (v - u) < 75 and v - u >= 8 and not any(c < v and e > u for c, e, *_ in over):
+                w += [(p, u, m, o), (u, v, "car", dict(fix=[(t, *P[t][1:3]) for t in (u, v)]))]; p = v
+        w.append((p, q, m, o))
+    auto = w; seg = []
+    for p, q, m, o in auto:
         cut = [(p, q)]
         for c, d, *_ in over:
             cut = [r for u, v in cut for r in ((u, min(v, c)), (max(u, d), v)) if r[1] - r[0] >= 0 and not (c <= r[0] and r[1] <= d)]
-        seg += [(u, v, m, {}) for u, v in cut if v - u >= 8 or m == "heli"]
-    seg = sorted(seg + over, key=lambda q: q[0]); hint = [(T(p), T(q), z) for p, q, z in s.get("z", ())]; inn = [(T(p), T(q)) for p, q in s.get("room", ())]; dk = [(T(p), T(q)) for p, q in s.get("deck", ())]; out = []; log = []
+        seg += [(u, v, m, o) for u, v in cut if v - u >= 8 or m == "heli"]
+    seg = sorted(seg + over, key=lambda q: q[0]); hint = [(T(p), T(q), z) for p, q, z in s.get("z", ())]; inn = sorted((T(p), T(q), *(f or [ROOM.first])) for p, q, *f in s.get("room", ())); inn = [(p, n[0] - 0.01 if n and 0 < n[0] - q <= 1.5 else q, f) for (p, q, f), n in zip(inn, inn[1:] + [None])]; dk = [(T(p), T(q)) for p, q in s.get("deck", ())]; out = []; log = []
     for n, (p, q, m, o) in enumerate(seg):
         nt = seg[n + 1][0] if n + 1 < len(seg) else END; note = o.get("note")
         if m in ("ride", "gap"):
@@ -375,7 +444,7 @@ def person(k):
         ob.sort(); known = {o[0] for o in ob}
         if m in ("car", "bike"):
             ob = along(ob)
-        R = smooth(ob, p, hi, SG[m][1] * o.get("acc", 1), 2.0 if m == "heli" else 1.0) if len(ob) > 1 or hi > p else [(p, ob[0][1], ob[0][2], 1, 0)]
+        R = smooth(ob, p, hi, SG[m][1] * o.get("acc", 1), 2.0 if m == "heli" else 1.0, 0 if m == "heli" else 99 if m == "lying" or m == "foot" and o.get("fixonly") else 3) if len(ob) > 1 or hi > p else [(p, ob[0][1], ob[0][2], 1, 0)]
         L1 = {"heli": 16, "car": 9, "bike": 9}.get(m, 4.5); cf = [max(o.get("c", 0), 0 if o.get("fixonly") or "at" in o or (r[3] < L1 and r[4] <= 6) else 1 if r[4] <= 20 else 2) for r in R]; real = [t for t, v in P.items() if v[0]] + ([] if o.get("c") else [T(z[0]) for z in o.get("fix", ())])
         if real and m in VEH:  # 道に沿って補った点は、読めた点から離れるほど確かさを下げる
             cf = [max(c, 2 if d > 20 else 1 if d > 7 else 0) for c, d in ((c, min(abs(t - r[0]) for t in real)) for c, r in zip(cf, R))]
@@ -392,7 +461,9 @@ def person(k):
                         z = even(z)
                     elif len(z) > 4:
                         z = np.convolve(np.pad(z, 2, "edge"), np.ones(5) / 5, "valid")
-                    push = lambda r, v: ROOM.out(r[1], r[2]) if ROOM and m == "foot" and abs(v - ROOM.z) < 3 else r[1:3]
+                    def push(r, v):  # 店の外へ出す。出入りの前後3秒は、少しずつ（いきなり出すと、戸口で跳ぶ）
+                        if not ROOM or m != "foot": return r[1:3]
+                        k = min([1.0] + [max(u - r[0], r[0] - w) / 3 for u, w, _ in inn]); e = ROOM.out(r[1], r[2], v); return (r[1] + k * (e[0] - r[1]), r[2] + k * (e[1] - r[2])) if k > 0 else r[1:3]
                     q2.extend((r[0], *push(r, v), float(v), r[3]) for r, v in zip(run, z)); run.clear()
 
             if m in ("foot", "lying"):
@@ -401,8 +472,8 @@ def person(k):
                     D = np.stack([np.convolve(np.pad(D[:, c], 2, "edge"), np.ones(5) / 5, "valid") for c in (0, 1)], 1); R = [(r[0], r[1] + d[0], r[2] + d[1], *r[3:]) for r, d in zip(R, D)]
             rr = []
             for r, c in zip(R, cf):
-                if ROOM and any(u <= r[0] <= v for u, v in inn):
-                    flush(); rr.append((r[0], r[1], r[2], c))
+                if fl := [f for u, v, f in inn if u <= r[0] <= v]:
+                    flush(); rr.append((r[0], r[1], r[2], c, fl[0]))
                 else:
                     if rr:
                         q2.extend(ROOM.walk(rr)); rr = []
@@ -411,9 +482,9 @@ def person(k):
             if rr:
                 q2.extend(ROOM.walk(rr))
         q2 = [(t, x, y, float(np.interp(t, [u for u, _ in fz], [v for _, v in fz])) if fz and m != "heli" and fz[0][0] <= t <= fz[-1][0] else z, c) for t, x, y, z, c in q2]
-        ok = (lambda u, v: not (any(a0 <= u[0] and v[0] <= b0 for a0, b0 in inn)) or ROOM.clear(ROOM.local(*u[1:3]), ROOM.local(*v[1:3]))) if ROOM and inn else None
+        ok = (lambda u, v: not (any(a0 <= u[0] and v[0] <= b0 for a0, b0, _ in inn)) or ROOM.clear(u[1:4], v[1:4])) if ROOM and inn else None
         for r in simplify(q2, 0.35 if ok else {"foot": 0.7, "lying": 0.7, "heli": 2.0}.get(m, 1.4), ok):
-            tight = ROOM and any(u <= r[0] <= v for u, v in inn)
+            tight = any(u <= r[0] <= v for u, v, _ in inn)
             out.append(dict(t=r[0], x=r[1], y=r[2], z=r[3], mode=m, conf="高中低"[r[4]], note=note, jump=bool(o.get("jump") and r is q2[0]), hard=bool(o.get("hard") and r is q2[0]), tight=bool(tight)))
     for p, q, x in s.get("notes", ()):  # 区間を分けずに、説明だけを付ける
         for r in out:

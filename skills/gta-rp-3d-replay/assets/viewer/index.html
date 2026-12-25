@@ -87,6 +87,8 @@ main.strip #gutter,main.strip #vids h2,main.strip #sync-note{display:none}main.s
 #legend i{display:inline-block;width:9px;height:9px;margin-right:5px}
 #loading{position:absolute;inset:0;display:grid;place-items:center;background:#000;color:var(--mute);z-index:5}
 @container (max-width:700px){#tools{left:0;align-items:stretch}#tools .row{overflow-x:auto;scrollbar-width:none}#tools .row::-webkit-scrollbar{display:none}#tools button{flex:none}#clock{top:74px;max-width:calc(100% - 28px)}#clock .tm{font-size:24px;width:max-content;padding:4px 7px;margin-left:-7px;background:rgb(10 10 10/.88);text-shadow:none}#phase{font-size:13px}#sb-info{display:none}}
+/* 視点のボタンが多い場面で、時刻に重ならないように折り返す */
+@container (min-width:701px) and (max-width:960px){#tools{max-width:calc(100% - 180px)}#tools .row{flex-wrap:wrap;justify-content:flex-end}#clock{max-width:160px}#toast{width:max-content;max-width:min(280px,42cqw);margin-top:17px}}
 @container (max-height:340px){#phase{font-size:12px}}
 @container (max-height:480px){#bottom #legend{display:none}}
 /* 名簿：1人1行。選んだ人だけ開く */

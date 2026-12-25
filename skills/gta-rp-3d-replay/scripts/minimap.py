@@ -166,14 +166,17 @@ def coarse(W, c, cam, x0, x1, y0, y1, step=36, dpsi=15, top=5, n=260):
     L, mp = W.lv[style(cam), 8], MP * 8
     gx, gy = np.meshgrid(np.arange(x0, x1 + 1, step), np.arange(y0, y1 + 1, step))
     gx, gy, out = gx.ravel(), gy.ravel(), []
+    h, w = L.shape[:2]
+    T, fv = L.reshape(-1, 3), f.ravel()
+    bx, by = ((gx - W.x0) / mp)[:, None], ((W.y1 - gy) / mp)[:, None]
     for p in range(0, 360, dpsi):
         a = math.radians(p)
-        E, N = U * math.cos(a) + V * math.sin(a), -U * math.sin(a) + V * math.cos(a)
-        i = np.clip(((gx[:, None] + E - W.x0) / mp).astype(np.int32), 0, L.shape[1] - 1)
-        j = np.clip(((W.y1 - gy[:, None] - N) / mp).astype(np.int32), 0, L.shape[0] - 1)
-        R = L[j, i]
-        R = R - R.mean(1, keepdims=True)
-        sc = np.einsum("nkc,kc->n", R, f) / (np.sqrt((R * R).sum((1, 2))) + 1e-6) / fn
+        E, N = (U * math.cos(a) + V * math.sin(a)) / mp, (-U * math.sin(a) + V * math.cos(a)) / mp
+        i = np.clip((bx + E).astype(np.int32), 0, w - 1)
+        j = np.clip((by - N).astype(np.int32), 0, h - 1)
+        R = T.take(j * w + i, 0).reshape(len(gx), -1)
+        S = np.stack([R[:, z::3].sum(1) for z in range(3)], 1)  # f は平均が0なので、R の平均は分母だけで引けばよい
+        sc = (R @ fv) / (np.sqrt(np.maximum(np.einsum("nk,nk->n", R, R) - (S * S).sum(1) / len(Y), 0)) + 1e-6) / fn
         for q in np.argsort(-sc)[:2]:
             out.append((float(sc[q]), float(gx[q]), float(gy[q]), p))
     out.sort(reverse=True)

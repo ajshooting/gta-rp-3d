@@ -30,6 +30,11 @@ skills/gta-rp-3d-replay/assets/ui/
 servers/*/*/build/measured/*.rough.json
 servers/vcr-story/2026-12-19_0150_airport_snow-rabbit/build/measured/s0114.json
 servers/vcr-story/2026-12-19_0150_airport_snow-rabbit/build/measured/s0315.json
+servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s0231.json
+servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s0315.json
+servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s0602.json
+servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s0759.json
+servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s1590.json
 servers/*/*/build/auto.json
 
 # 手元用のメモ、鍵

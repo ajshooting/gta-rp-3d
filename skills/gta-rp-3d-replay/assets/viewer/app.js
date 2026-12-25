@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { DATA, MASK, TERRAIN, ROOFS, BLOCKS, ROOM, PLAN, SHOTS, NO_MAP } from './scene.js';
-import { buildRoom, roomHole, roomToWorld } from './room.js';
+import { buildRoom, roomFloors, roomHole, roomToWorld } from './room.js';
 import { DECK_LABELS } from './helpers.js';
 import { PIER } from './places.js';
 import { VodPlayer, vodUrl, drainPool } from './players.js';
@@ -12,7 +12,7 @@ import { loadBlocks, blockGeometry } from './blocks.js';
 // 地図は map.js が選ぶ。TERRAIN（地面の高さ）・ROOFS（屋根の高さ）・BLOCKS（建物の形。あれば ROOFS より優先）・UNDER（地下の形）・ROOM（店内の形）は、無ければ使わない
 const { SCENE, TEAMS, ACTORS, EVENTS, PHASES, CAMERAS, YACHT = null, PLACES = {}, ROSTER = [], ABOUT = '', PROPS = [], SKIPS = [] } = DATA;
 const HOLE = DATA.HOLE || (ROOM ? roomHole(ROOM) : null); // 中を見せる円。地下（data.js の HOLE）か、店内（map.js の ROOM）
-if (ROOM?.labels) PLACES.labels = [...(PLACES.labels || []), ...ROOM.labels.map(([name, x, y], k) => { const [wx, wy] = roomToWorld(ROOM, x, y); return { id: `room${k}`, name, x: wx, y: wy, z: ROOM.z + 2.4, under: true, near: 110 }; })];
+if (ROOM) PLACES.labels = [...(PLACES.labels || []), ...roomFloors(ROOM).flatMap((f) => (f.labels || []).map(([name, x, y], k) => { const [wx, wy] = roomToWorld(ROOM, x, y); return { id: `room${f.id}${k}`, name, x: wx, y: wy, z: ROOM.z + f.z + 2.4, under: true, near: ROOM.near || 110 }; }))];
 ACTORS.forEach((a, i) => { a.css = `var(--c${i})`; }); // 画面の部品の色。中身は paintColors が入れる
 EVENTS.sort((p, q) => p.t - q.t); // 一覧と「いま」の印は時刻順が前提
 
@@ -150,6 +150,7 @@ function heightAt(x, y) {
 }
 const groundZ = (x, y) => Math.max(0, heightAt(x, y), x < -1640 && (pierDist(x, y) < 12 || (Math.abs(x - PIER.end.x) < 27 && Math.abs(y - PIER.end.y) < 27)) ? 8.6 : 0);
 // 地下を見ているあいだ、穴の中では「地面」を地下の床にする（カメラの下限や、回転の中心に使う）
+const inShop = (x, y) => HOLE?.room && Math.hypot(x - HOLE.x, y - HOLE.y) < HOLE.r; // 店のまわり。坂に建つ店では、1階でも地面の高さの記録より低いことがあるので、地下かどうかは店の1階の床で決める
 const inHole = (x, y) => HOLE && !HOLE.room && state.under && Math.hypot(x - HOLE.x, y - HOLE.y) < HOLE.r;
 const holeUni = { value: HOLE ? new THREE.Vector4(HOLE.x - O.x, -(HOLE.y - O.y), HOLE.r, 1) : new THREE.Vector4(0, 0, 0, 0) };
 let underObj = null, ghosts = [];
@@ -206,9 +207,10 @@ function buildTerrain() {
   const mesh = new THREE.Mesh(geo, terrainMat);
   mesh.position.copy(V(xc, yc, 0));
   scene.add(mesh);
-  if (HOLE && !HOLE.room) {
-    const gm = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, transparent: true, opacity: 0.09, depthWrite: false, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.12 });
-    gm.userData.kind = 'T'; terrainMat.userData.kind = 'T'; cutMaterial(terrainMat, holeUni, false); cutMaterial(gm, holeUni, true);
+  if (HOLE && (!HOLE.room || HOLE.pit)) {
+    const pit = HOLE.pit && (([x, y]) => { const a = -ROOM.rot * Math.PI / 180, p = V(x, y, 0); return { x: p.x, y: p.z, w: HOLE.pit.w, h: HOLE.pit.h, c: Math.cos(a), s: Math.sin(a) }; })(roomToWorld(ROOM, HOLE.pit.x, HOLE.pit.y)); // 地下のある店は、その真上の地面だけをうすくする
+    const gm = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, transparent: true, opacity: pit ? 0.3 : 0.09, depthWrite: false, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.12 });
+    gm.userData.kind = 'T'; terrainMat.userData.kind = 'T'; cutMaterial(terrainMat, holeUni, false, false, pit); cutMaterial(gm, holeUni, true, false, pit);
     const ghost = new THREE.Mesh(geo, gm); ghost.position.copy(mesh.position); ghost.renderOrder = 6; scene.add(ghost); ghosts.push(ghost);
   }
   // 地図の外側の海底
@@ -870,7 +872,7 @@ function update(t, now) {
     // 名札の中身（変わったときだけ書き換える）
     const lb = o.lb, st = SHORT[p.state] ? p.state : '';
     if (lb.st !== st) { lb.st = st; lb.sEl.className = 's ' + st; lb.sEl.textContent = SHORT[st] || ''; }
-    const al = p.mode === 'wreck' && p.z < 0 ? '沈没' : p.mode === 'heli' || p.mode === 'wreck' ? `${Math.round(p.z)}m` : p.mode === 'diver' ? `水深${Math.max(0, Math.round(-p.z))}m` : p.mode === 'ride' ? '同乗' : HOLE && p.z < gz - 7 && !inHole(p.x, p.y) ? '地下' : '';
+    const al = p.mode === 'wreck' && p.z < 0 ? '沈没' : p.mode === 'heli' || p.mode === 'wreck' ? `${Math.round(p.z)}m` : p.mode === 'diver' ? `水深${Math.max(0, Math.round(-p.z))}m` : p.mode === 'ride' ? '同乗' : HOLE && (inShop(p.x, p.y) ? p.z < Math.min(ROOM.z, gz) - 2 : p.z < gz - 7) && !inHole(p.x, p.y) ? '地下' : '';
     if (lb.al !== al) { lb.al = al; lb.aEl.textContent = al; }
     // 軌跡：0.5秒の決まった刻みで点を置き、先端だけ毎コマ動かす（低速再生で線が遅れて段々に動かないように）
     if (state.trail) {
@@ -1755,7 +1757,7 @@ async function main() {
   buildBuildings();
   buildLandmarks();
   if (YACHT) yachtObj = buildYacht();
-  if (HOLE) { underObj = HOLE.room ? buildRoom(ROOM, V) : buildUnder(await loadUnder(), V, HOLE, groundZ); buildProps(HOLE.room ? scene : underObj); scene.add(underObj); } else buildProps(scene);
+  if (HOLE) { underObj = HOLE.room ? buildRoom(ROOM, V, heightAt) : buildUnder(await loadUnder(), V, HOLE, groundZ); buildProps(HOLE.room ? scene : underObj); scene.add(underObj); } else buildProps(scene);
   buildActors();
   buildPulses();
   renderActorList();
