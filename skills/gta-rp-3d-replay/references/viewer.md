@@ -30,6 +30,7 @@ servers/<サーバー>/<日付_時刻_犯罪_組織>/  例 2026-12-17_2020_jewel
 - `union-underground`：ユニオン銀行の地下と工事トンネル
 - `vangelico-vcr`：宝石店の店内（VCR STORY 独自の内装。1階だけ）
 - `pacific-vcr`：パシフィック銀行の店内（同上。地下・1階・中2階・2階）
+- `maze-vcr`：メイズ銀行の店内（同上。1階と、一段低い車庫。建物の向きに合わせて `rot` で回してある）
 - 範囲の外で起きた場面は `make_mask.py` と `roofs.py` で足す
 - 場面の中心の建物が粗いときは、`blocks.py` でそこだけ細かくする（[sources.md](sources.md) の「建物の形」）
 - 古い係数で測った場面は、`map.js` の `fit` で地図のほうをずらしている。`MASK` `ROOFS` `BLOCKS` に同じずれを当てる

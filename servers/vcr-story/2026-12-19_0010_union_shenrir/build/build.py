@@ -56,7 +56,7 @@ def person(k,A=600,B=3600):
         if n+1<len(seg) and seg[n+1][2]=='lying' and 0<=nt-b<15:   # 倒れた場所へつなぐ
             w=seg[n+1][3]; w=w['at'] if 'at' in w else w['fix'][0][1:]; hi=max(b,nt-.4); ob.append((hi,w[0],w[1],1.0))
         ob.sort(); OB+=[(t,x,y,m) for t,x,y,_ in ob]; real=[q[0] for q in ob]
-        run=lambda w,f=1: smooth(w,lo,hi,SG[m][1]*o.get('acc',1)*f,1.0 if m!='heli' else 2.0) if len(w)>1 or hi>lo else [(a,w[0][1],w[0][2],3,0)]
+        run=lambda w,f=1: smooth(w,lo,hi,SG[m][1]*o.get('acc',1)*f,1.0 if m!='heli' else 2.0,0 if m=='heli' else 99 if m=='lying' or m=='foot' and o.get('fixonly') else 3) if len(w)>1 or hi>lo else [(a,w[0][1],w[0][2],3,0)]
         R=run(ob); w=along(ob,off) if m in('car','bike') else ob
         keep=[]
         if len(w)>len(ob):   # ばらつき（確かさの元）は、道に沿って補う前の値を使う

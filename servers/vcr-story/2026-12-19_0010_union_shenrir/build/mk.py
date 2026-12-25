@@ -65,7 +65,7 @@ def heights(P,hint=(),und=()):
     for b in back[::-1]: k=int(b[k]); o.append(k)
     return [C[n][q][0] for n,q in enumerate(o[::-1])]
 SG={'foot':(3,1.2),'car':(5,4.5),'bike':(5,5),'heli':(12,7),'lying':(2,.05)}
-def smooth(ob,t0,t1,acc,dt=1.0):
+def smooth(ob,t0,t1,acc,dt=1.0,still=0):   # still = 点の間が空いたとき、平均がこの速さ(m/秒)より遅ければ直線でつなぐ（行き過ぎて大きくふくらむのを防ぐ）
     ts=sorted({o[0] for o in ob}|set(np.round(np.arange(t0,t1+.01,dt),1).tolist())); O={}
     for o in ob: O.setdefault(o[0],[]).append(o)
     def run():
@@ -86,7 +86,12 @@ def smooth(ob,t0,t1,acc,dt=1.0):
         X,P=run(); bad=[(t,o) for i,t in enumerate(ts) for o in O.get(t,[]) if o[3]>1 and math.hypot(o[1]-X[i,0],o[2]-X[i,1])>3*o[3]+(4 if acc<2 else 12)]
         if not bad or len(bad)>.4*sum(map(len,O.values())): break
         for t,o in bad: O[t].remove(o)
-    X,P=run(); used=[t for t in ts if O.get(t)]
+    used=[t for t in ts if O.get(t)]
+    for u,v in zip(used,used[1:]):
+        p,q=O[u][-1],O[v][0]
+        if v-u>=8 and math.dist(p[1:3],q[1:3])<still*(v-u):
+            for t in ts[ts.index(u)+2:ts.index(v)-1:2]: f=(t-u)/(v-u); O[t]=[(t,p[1]+(q[1]-p[1])*f,p[2]+(q[2]-p[2])*f,min(6,max(p[3],q[3])))]
+    X,P=run()
     i0=ts.index(used[0]); i1=ts.index(used[-1])   # 測った点より外へは、流さずその場に置く
     c=lambda i,t: i0 if t<used[0]-2 else i1 if t>used[-1]+2 else i
     return [(t,X[c(i,t),0],X[c(i,t),1],math.sqrt(P[c(i,t),0,0]),min(abs(u-t) for u in used)) for i,t in enumerate(ts)]

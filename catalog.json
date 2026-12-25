@@ -6,6 +6,17 @@
    "note": "2026年12月",
    "scenes": [
     {
+     "id": "2026-12-25_0011_maze_paulownia-crane",
+     "title": "メイズ銀行強盗",
+     "crime": "メイズ銀行",
+     "group": "紫ギャング（Paulownia Crane）",
+     "result": "成功。取り分は約8億9000万",
+     "date": "2026-12-25",
+     "time": "0:19〜0:45",
+     "people": 40,
+     "minutes": 27
+    },
+    {
      "id": "2026-12-24_0140_pacific_capella",
      "title": "パシフィック銀行強盗",
      "crime": "パシフィック銀行",
