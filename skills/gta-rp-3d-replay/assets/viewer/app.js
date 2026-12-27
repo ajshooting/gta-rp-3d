@@ -27,7 +27,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const fmt = (t) => { t = Math.max(0, Math.floor(t + 1e-6)); const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; };
 const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
-const EMBED = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+// 配信を埋め込めるページか。手元（localhost）か https なら埋め込める（Twitch は、localhost のほかは https が要る）。claude.ai のアーティファクトだけは外のプレーヤーを出せない
+const EMBED = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || (location.protocol === 'https:' && !/(^|\.)(claude\.ai|claudeusercontent\.com)$/.test(location.hostname));
 const STATE_JA = { alive: '生存', down: 'ダウン', dead: '死亡（撃墜）', hospital: '病院', arrested: '逮捕・連行', unknown: '不明' };
 const MODE_JA = { heli: 'ヘリ', foot: '徒歩', lying: '倒れている', boat: 'ボート', pboat: '警察ボート（奪取）', car: '車', bike: 'バイク', diver: '水中', wreck: '墜落', ride: '同乗', gap: '位置不明' };
 const ico = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`; // 絵は index.html の symbol

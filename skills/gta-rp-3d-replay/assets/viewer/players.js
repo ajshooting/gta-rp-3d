@@ -1,5 +1,5 @@
 // YouTube / Twitch の埋め込みプレーヤーを同じ操作で扱うための薄いラッパー。
-// 埋め込みは localhost などの通常のWebページでのみ動く（claude.ai のアーティファクト内では外部iframe不可）。
+// 埋め込みは localhost か https の通常のWebページで動く（claude.ai のアーティファクト内では外部iframe不可）。
 
 const loaded = {};
 function loadScript(src) {
