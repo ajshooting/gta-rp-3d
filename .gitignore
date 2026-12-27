@@ -17,6 +17,8 @@ servers/*/*/build/auto/
 # GTA5 のデータから作った地図（権利は Rockstar Games。作り方は assets/maps/README.md）
 skills/gta-rp-3d-replay/assets/maps/los-santos/
 skills/gta-rp-3d-replay/assets/maps/los-santos-north/
+skills/gta-rp-3d-replay/assets/maps/san-andreas/
+skills/gta-rp-3d-replay/assets/maps/source/
 skills/gta-rp-3d-replay/assets/maps/union-underground/floor.npz
 skills/gta-rp-3d-replay/assets/maps/union-underground/undermesh.js
 servers/*/*/build/map/
@@ -35,6 +37,8 @@ servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s0315.json
 servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s0602.json
 servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s0759.json
 servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s1590.json
+servers/vcr-story/2026-12-24_2133_train_snow-rabbit/build/measured/s0231.json
+servers/vcr-story/2026-12-24_2133_train_snow-rabbit/build/measured/s0315.json
 servers/vcr-story/2026-12-25_0011_maze_paulownia-crane/build/measured/s0137.json
 servers/vcr-story/2026-12-25_0011_maze_paulownia-crane/build/measured/s0209.json
 servers/vcr-story/2026-12-25_0011_maze_paulownia-crane/build/measured/s0231.json

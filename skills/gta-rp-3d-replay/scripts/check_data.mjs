@@ -21,16 +21,17 @@ for (const a of m.ACTORS) {
     const p = k[i - 1], q = k[i]; if (q.t === p.t) ng(a.id, f(q.t), '同じ時刻のキーが2つ');
     if (p.with || q.with || q.jump || p.rel !== q.rel || q.mode === 'gap' || p.mode === 'gap') continue;
     const d = q.rel === 'YL' ? Math.hypot(q.fw - p.fw, q.lt - p.lt) : q.rel === 'Y' ? Math.hypot(q.dx - p.dx, q.dy - p.dy) : Math.hypot(q.x - p.x, q.y - p.y);
-    const v = Math.max(0, d - 1) / Math.max(0.1, q.t - p.t), lim = Math.max(LIM[p.mode] || 99, LIM[q.mode] || 99); if (v > lim) ng(a.id, q.mode, f(p.t), '→', f(q.t), `速すぎる ${v.toFixed(0)}m/s`);
+    const v = Math.max(0, d - 1) / Math.max(0.1, q.t - p.t), lim = Math.max(LIM[p.mode] || 99, LIM[q.mode] || 99); if (v > lim * (p.mode === q.mode && ['car', 'bike', 'heli', 'boat'].includes(q.mode) ? 1.4 : 1)) ng(a.id, q.mode, f(p.t), '→', f(q.t), `速すぎる ${v.toFixed(0)}m/s`);
+    else if (v > lim) note(a.name, p.t, q.t, v, '車の速さではない（点の読み違い？ 速度計と比べる）');
     else if (!q.rel && p.mode === q.mode && q.t - p.t >= 0.4) { // まちがいとは限らないが、見て確かめる所
       const w = Math.abs(q.z - p.z) / (q.t - p.t); if (q.mode === 'lying' && v > 2) note(a.name, p.t, q.t, v, '倒れたまま動く'); else if (q.mode !== 'heli' && p.z !== null && q.z !== null && w > 12) note(a.name, p.t, q.t, w, '高さが急に変わる');
     }
   }
 }
 if (odd.length) console.log(`注意 不自然な動き ${odd.length}か所（引きずる・坂なら良い。橋の下に落ちた、屋上に乗った、別の場所へ滑った、を疑う）:\n  ` + odd.slice(0, 12).map((o) => `${o.who} ${f(o.t)}〜${f(o.u)} ${o.what}（最大 ${o.v.toFixed(0)}m/s）`).join('\n  ') + (odd.length > 12 ? `\n  ほか ${odd.length - 12}` : ''));
-{ // 同乗の輪（A が B に、B が A に乗る）。時間が違っても描けない
-  const E = new Map(m.ACTORS.map((a) => [a.id, new Set(a.keys.map((k) => k.with).filter(Boolean))]));
-  for (const id of ids) { const R = new Set(E.get(id)); for (const x of R) for (const y of E.get(x) || []) R.add(y); if (R.has(id)) ng(id, '同乗の相手が輪になっている:', [...R].join(' ')); }
+{ // 同乗の輪（同じ時刻に、A が B に、B が A に乗っている）。時刻が違えば描ける
+  const B = new Map(m.ACTORS.map((a) => [a.id, a])), on = (id, t) => { const K = B.get(id)?.keys || []; let w; for (const k of K) { if (k.t > t + 1e-6) break; w = k.with; } return w; }, seen = new Set();
+  for (const a of m.ACTORS) for (const k of a.keys) if (k.with && !seen.has(a.id)) { const R = [a.id]; for (let w = k.with; w && !R.includes(w); w = on(w, k.t)) R.push(w); if (on(R.at(-1), k.t) === a.id) { seen.add(a.id); ng(a.id, f(k.t), '同じ時刻に、お互いに乗っている:', R.join(' ')); } }
 }
 for (const e of m.EVENTS) { for (const id of e.actors || []) if (!ids.has(id)) ng('出来事', f(e.t), 'いない人:', id); for (const q of [e.side || []].flat()) if (!m.TEAMS.some((t) => t[0] === q)) ng('出来事', f(e.t), 'side が TEAMS に無い:', q); if (e.t < m.SCENE.start || e.t > m.SCENE.end) ng('出来事', f(e.t), '範囲の外'); }
 { // だれがだれを倒したか

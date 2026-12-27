@@ -13,6 +13,8 @@ GTA5 のデータから作った地図は、権利が Rockstar Games にあり�
 | `los-santos/roofs.js` | ない | `scripts/roofs.py`（屋根の高さ） |
 | `los-santos/blocks.js` | ない | `scripts/blocks.py`（建物の形） |
 | `los-santos-north/` | ない | `scripts/terrain.py`、`scripts/make_mask.py`（北の山まで広げた物） |
+| `san-andreas/` | ない | 同上（島全体。`terrain.py --fine` で、人が動いた所だけ細かくする） |
 | `union-underground/floor.npz` `undermesh.js` | ない | `scripts/floor.py`（地下の床と形） |
+| `source/atlas.webp` `source/postals.json` | ない | 位置を測るときの地図画像と番地の一覧。取得元は [sources.md](../../references/sources.md)。測るときだけ使い、3D には要らない |
 
 元のデータの場所と使うときの注意は、[sources.md](../../references/sources.md) の「床のデータ」にあります。元のデータも、作った地図も、自分で見る用にとどめてください。

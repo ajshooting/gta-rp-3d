@@ -120,13 +120,13 @@ function buildHeights() {
   const lb = boxBlur(land, 8), gb = boxBlur(green, 4);
   landBlur = lb;
   const h = new Float32Array(W * H);
-  const TZ = terrainAt;
+  const TZ = terrainAt, inland = (x, y) => [[0, 0], [24, 0], [-24, 0], [0, 24], [0, -24]].every(([a, b]) => TZ(x + a, y + b) > 3); // 川や湖（海面より高い所の水）。海ぎわのがけと間違えないよう、まわりの高さも見る
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const k = j * W + i, x = cellX(i), y = cellY(j), c = cls[k];
     let v;
-    if (terr && c > 1) { h[k] = TZ(x, y); continue; }
+    if (terr && (c > 1 || c === 0 && inland(x, y))) { h[k] = TZ(x, y); continue; }
     if (c === 0) v = -2.5 - 20 * Math.pow(1 - lb[k], 1.4);
-    else if (c === 1) v = 0.6 + 2.8 * smooth(0.35, 0.95, lb[k]);
+    else if (c === 1) v = Math.max(0.6 + 2.8 * smooth(0.35, 0.95, lb[k]), terr ? TZ(x, y) : 0); // 砂は、浜辺だけでなく内陸の砂漠にもある
     else if (lb[k] < 0.42 && x < -1500) v = 7.5; // 桟橋などの海上構造
     else {
       v = 5 + 30 * smooth(-1650, -150, x);
@@ -176,7 +176,7 @@ function buildTerrain() {
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const k = j * W + i, c = cls[k], n = hash(i, j) * 0.08 - 0.04, z = hgt[k];
     let col, glow = 1; if (c === 4) for (const u of PLACES.unlit || []) glow = Math.min(glow, smooth(0.9, 1.1, Math.hypot(cellX(i) - u.x, cellY(j) - u.y) / u.r)); // 街灯の無い広い舗装（滑走路など）は光らせない
-    if (c === 0) { const dd = clamp(-z / 22, 0, 1); col = [0.22 - 0.16 * dd, 0.42 - 0.22 * dd, 0.46 - 0.16 * dd]; }
+    if (c === 0) { const dd = clamp(-z / 22, 0, 1); col = z > 2 ? [0.11, 0.36, 0.5] : [0.22 - 0.16 * dd, 0.42 - 0.22 * dd, 0.46 - 0.16 * dd]; }
     else if (c === 1) col = [0.86 + n, 0.77 + n, 0.55 + n];
     else if (c === 3) { const hh = clamp(z / 150, 0, 1); col = [0.33 - 0.08 * hh + n, 0.5 - 0.1 * hh + n, 0.27 - 0.05 * hh + n]; }
     else if (c === 4) col = [0.2, 0.215, 0.24];
@@ -411,6 +411,8 @@ function buildLandmarks() {
 }
 
 // 小物（配信の景色を見て作った目印。PROPS = { kind, x, y, rot 度（東=0・反時計回り）, ... }）
+// 動く物は keys = [[時刻, x, y, z, rot, 前のめり 度], ...]（間はまっすぐつなぐ）。from・to は、見せる時刻の範囲
+const movers = [];
 function buildProps(parent) {
   const B = (w, h, d, c, o) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M(c, o));
   const make = {
@@ -449,13 +451,42 @@ function buildProps(parent) {
       Q.forEach(([x, y, z], i) => { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(Q.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l; for (const [s, u] of side) v.push(x + nx * s - p.x, z - 0.15 + u, -(y + ny * s - p.y)); });
       for (let i = 0; i < Q.length - 1; i++) for (let k = 0; k < n; k++) { const a = i * n + k, b = i * n + (k + 1) % n; ix.push(a, a + n, b, b, a + n, b + n); }
       let geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setIndex(ix); geo = geo.toNonIndexed(); geo.computeVertexNormals(); g.add(new THREE.Mesh(geo, M(0x6b6d72, { side: THREE.DoubleSide, roughness: 0.95 })));
-      let run = 40; for (let i = 1; i < Q.length; i++) { const [x, y, z] = Q[i], q = Q[i - 1]; run += Math.hypot(x - q[0], y - q[1]); const lo = heightAt(x, y); if (run < 80 || z - lo < 7) continue; run = 0; const c = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, z - lo, 12), M(0x5d5f64)); c.position.set(x - p.x, (z + lo) / 2 - 1.5, -(y - p.y)); g.add(c); }
+      let run = 40; if (!p.bare) for (let i = 1; i < Q.length; i++) { const [x, y, z] = Q[i], q = Q[i - 1]; run += Math.hypot(x - q[0], y - q[1]); const lo = heightAt(x, y); if (run < 80 || z - lo < 7) continue; run = 0; const c = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, z - lo, 12), M(0x5d5f64)); c.position.set(x - p.x, (z + lo) / 2 - 1.5, -(y - p.y)); g.add(c); }
+      return g; },
+    arch: (p) => { // 橋を下から支える鉄のアーチ（ends = 両岸の付け根 [x, y, z]、top = アーチのてっぺん、deck = 路面の高さ、posts = 岸の側の脚 [x, y]）
+      const g = new THREE.Group(), m = M(p.color || 0x4c6275, { roughness: 0.8 }), [a, b] = p.ends, n = 14, l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
+      const at = (k, s, d) => { const u = k / n, z = a[2] + (b[2] - a[2]) * u; return V(a[0] + (b[0] - a[0]) * u + nx * s, a[1] + (b[1] - a[1]) * u + ny * s, z + (p.top - z) * 4 * u * (1 - u) - d * (1.6 - 2.4 * u * (1 - u))); }, o = V(p.x, p.y, 0);
+      const bar = (u, v, w) => { const d = v.clone().sub(u), L = d.length(), q = B(w, L, w, 0); q.material = m; q.position.copy(u).addScaledVector(d, 0.5).sub(o); q.quaternion.setFromUnitVectors(UP, d.divideScalar(L)); g.add(q); }, up = (v, z) => new THREE.Vector3(v.x, z, v.z);
+      for (const s of [-3, 3]) for (let k = 0; k <= n; k++) {
+        const c = at(k, s, 0), e = at(k, s, 5); bar(c, e, 0.4); if (p.deck - c.y > 1.5) bar(c, up(c, p.deck - 1), 0.6);
+        if (k < n) { bar(c, at(k + 1, s, 0), 0.9); bar(e, at(k + 1, s, 5), 0.9); bar(k % 2 ? c : e, at(k + 1, s, k % 2 ? 5 : 0), 0.35); }
+        if (s > 0) { bar(c, at(k, -s, 0), 0.4); bar(e, at(k, -s, 5), 0.4); }
+      }
+      for (const [x, y] of p.posts || []) for (const s of [-3, 3]) bar(V(x + nx * s, y + ny * s, heightAt(x, y) - 2), V(x + nx * s, y + ny * s, p.deck - 1), 0.8);
+      return g; },
+    wagon: (p) => { // 貨車（長さ約14m）。open = 屋根のない低い箱、loco = 機関車。屋根つきの箱は真ん中の扉が両側とも開いていて、中の人が見えるよう屋根を透かす
+      const g = new THREE.Group(), c = p.color || 0x74402a, k = 0x25272b, L = 13.6, box = (w, h, d, x, y, z, q, o) => { const b = B(w, h, d, q, o); b.position.set(x, y, z); g.add(b); return b; };
+      box(L, 0.4, 2.8, 0, 1, 0, k); for (const x of [-4.6, 4.6]) box(2.8, 0.8, 2.2, x, 0.45, 0, k);
+      if (p.loco) { box(L - 1, 2.2, 2.2, 0.4, 2.3, 0, c); box(2.8, 3, 2.8, -4.6, 2.7, 0, c); box(2.9, 0.8, 2.5, -4.6, 3.3, 0, k); return g; }
+      const h = p.open ? 1.3 : 2.9; for (const x of [-L / 2, L / 2]) box(0.15, h, 2.8, x, 1.2 + h / 2, 0, c);
+      for (const z of [-1.35, 1.35]) if (p.open) box(L, h, 0.15, 0, 1.2 + h / 2, z, c); else for (const x of [-1, 1]) box((L - 3) / 2, h, 0.15, x * (L + 3) / 4, 1.2 + h / 2, z, c);
+      if (!p.open) box(L, 0.12, 2.8, 0, 4.15, 0, c, { transparent: true, opacity: 0.35, depthWrite: false }); return g; },
+    blast: (p) => { // 爆発（from の時刻に火の玉、そのあと to まで煙）
+      const g = new THREE.Group(), S = Array.from({ length: 16 }, (_, i) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SMOKE, color: i < 6 ? 0xff7a1e : 0x3b3836, transparent: true, depthWrite: false })); g.add(s); return s; }), R = p.r || 8, rnd = (i, k) => (Math.sin(i * 12.9898 + k * 78.233) * 43758.5453 % 1 + 1) % 1 - 0.5;
+      movers.push((t) => { const u = t - p.from; S.forEach((s, i) => {
+        if (i < 6) { s.visible = u >= 0 && u < 2.6; s.position.set(rnd(i, 1) * R * 1.4, R * (0.3 + rnd(i, 2) + u * 0.35), rnd(i, 3) * R * 1.4); s.scale.setScalar(R * Math.min(1.6, 0.5 + u * 2)); s.material.opacity = clamp((2.6 - u) / 1.4, 0, 0.95); return; }
+        const life = 9, w = ((u - (i - 6) * 0.9) % life + life) % life; s.visible = u > (i - 6) * 0.9 && u < p.to - p.from; s.position.set(rnd(i, 1) * R + w * 0.9, w * 2.1, rnd(i, 3) * R); s.scale.setScalar(R * (0.9 + w * 0.22)); s.material.opacity = 0.95 * clamp(w, 0, 1) * (1 - w / life) * clamp((p.to - t) / 8, 0, 1); }); });
       return g; },
     lift: () => { const g = new THREE.Group(), a = B(5, 0.8, 2, 0xd9a21b), b = B(4, 0.5, 1.8, 0xd9a21b); a.position.y = 0.7; b.position.y = 3.2; g.add(a, b); for (const r of [-0.6, 0.6]) { const s = B(0.25, 3, 0.25, 0x333333); s.position.y = 2; s.rotation.z = r; g.add(s); } return g; },
   };
   for (const p of PROPS) {
     const z = p.z ?? underFloor(p.x, p.y, 16) ?? groundZ(p.x, p.y), g = make[p.kind](p);
-    g.position.copy(V(p.x, p.y, z)); g.rotation.y = (p.rot || 0) * Math.PI / 180; if (p.s) g.scale.setScalar(p.s); (p.kind === 'crane' || p.kind === 'box' ? scene : parent).add(g);
+    g.position.copy(V(p.x, p.y, p.kind === 'arch' ? 0 : z)); g.rotation.y = (p.rot || 0) * Math.PI / 180; if (p.s) g.scale.setScalar(p.s); (p.kind === 'crane' || p.kind === 'box' ? scene : parent).add(g);
+    if (p.keys || p.from != null || p.to != null) movers.push((t) => {
+      g.visible = t >= (p.from ?? -1e9) && t < (p.to ?? 1e9); if (!p.keys || !g.visible) return;
+      const K = p.keys, n = K.length; let i = 0; while (i < n - 2 && K[i + 1][0] <= t) i++; const a = K[i], b = K[Math.min(i + 1, n - 1)], u = b[0] > a[0] ? clamp((t - a[0]) / (b[0] - a[0]), 0, 1) : 0, m = (j) => (a[j] || 0) + ((b[j] || 0) - (a[j] || 0)) * u;
+      g.position.copy(V(m(1), m(2), m(3))); g.rotation.set(0, m(4) * Math.PI / 180, m(5) * Math.PI / 180, 'YZX');
+    });
   }
 }
 
@@ -530,7 +561,7 @@ function bakeActor(a) {
   for (let i = 0; i < BN; i++) {
     const t = BT0 + i * DT, h = yb.h[i]; ship.x = yb.x[i]; ship.y = yb.y[i]; ship.c = Math.cos(h); ship.s = Math.sin(h);
     const r = pchip(ks, t, (q) => anchor(ks[q], ship)), k = ks[r.seg]; seg[i] = r.seg;
-    if (k.carrier && t >= k.t) { X[i] = k.carrier.bk.x[i]; Y[i] = k.carrier.bk.y[i]; Z[i] = k.carrier.bk.z[i]; } else { X[i] = r.p[0]; Y[i] = r.p[1]; Z[i] = r.p[2]; }
+    if (k.carrier?.bk && t >= k.t) { X[i] = k.carrier.bk.x[i]; Y[i] = k.carrier.bk.y[i]; Z[i] = k.carrier.bk.z[i]; } else { X[i] = r.p[0]; Y[i] = r.p[1]; Z[i] = r.p[2]; }
   }
   // 最初のキーより前は点対称に延長しておく（動き出しで急に加速して見えないように）
   const i0 = clamp(Math.ceil((ks[0].t - BT0) / DT), 0, BN - 1); if (!ks[0].carrier && ['heli', 'boat', 'car', 'bike'].includes(ks[0].mode)) for (const A of [X, Y, Z]) for (let i = 1; i <= Math.min(i0, 40); i++) A[i0 - i] = 2 * A[i0] - A[i0 + i];
@@ -564,14 +595,14 @@ function resolveTracks() {
       k.z0 = k.z == null ? groundZ(p[0], p[1]) + (k.mode === 'heli' || k.mode === 'wreck' ? 2.6 : 0) : k.z;
     }
   }
-  const done = new Set();
+  const done = new Set(), again = new Set(); // again = 別の時刻に、お互いを乗せ合う2人。片方を仮に作っておき、相手ができてから作り直す
+  const place = (a) => { a.keys.forEach((k, n) => { if (!k.carrier) return; const i = clamp(Math.round((k.t - BT0) / DT), 0, BN - 1), b = k.carrier.bk, q = a.keys[n - 1]; [k.x, k.y, k.z0] = b ? [b.x[i], b.y[i], b.z[i]] : q ? [q.x, q.y, q.z0] : [0, 0, 0]; }); bakeActor(a); };
   const bake = (a) => {
     if (done.has(a)) return; done.add(a);
-    for (const k of a.keys) if (k.carrier) bake(k.carrier);
-    for (const k of a.keys) if (k.carrier) { const i = clamp(Math.round((k.t - BT0) / DT), 0, BN - 1), b = k.carrier.bk; k.x = b.x[i]; k.y = b.y[i]; k.z0 = b.z[i]; }
-    bakeActor(a);
+    for (const k of a.keys) if (k.carrier) { bake(k.carrier); if (!k.carrier.bk) again.add(a); }
+    place(a);
   };
-  ACTORS.forEach(bake);
+  ACTORS.forEach(bake); again.forEach(place);
 }
 function actorAt(a, t) {
   const ks = a.keys;
@@ -849,6 +880,7 @@ function update(t, now) {
     yachtObj.rotation.y = yachtHeading(t);
   }
   if (ferris) ferris.rotateZ(0.0006);
+  for (const f of movers) f(t);
   const camPos = camera.position;
   for (const o of actorObjs.values()) {
     const a = o.a, p = actorAt(a, t);
