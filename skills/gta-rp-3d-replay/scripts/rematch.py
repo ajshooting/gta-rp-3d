@@ -15,7 +15,7 @@ track_guided.py は粗い記録の近くだけを探すので、記録が無い�
 import argparse, json, math, multiprocessing as mp
 from pathlib import Path
 import cv2
-from minimap import World, cells, coarse, refine
+from minimap import World, cells, coarse, found, refine
 
 T = lambda s: float(s) if isinstance(s, (int, float)) else sum(float(v) * 60 ** i for i, v in enumerate(reversed(s.split(":"))))
 hms = lambda t: f"{int(t) // 3600}:{int(t) % 3600 // 60:02d}:{int(t) % 60:02d}"
@@ -49,7 +49,7 @@ def look(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("scene"); ap.add_argument("ids", nargs="*"); ap.add_argument("--write", action="store_true"); ap.add_argument("--weak", action="store_true", help="一致度 0.65 未満の元の点も疑って探し直す（時間は3倍ほど）"); ap.add_argument("--workers", type=int, default=4); a = ap.parse_args()
     global W
-    B = Path(a.scene).resolve() / "build"; c = json.load(open(B / "auto.json")); g = {"__file__": str(B / "spec.py")}; exec((B / "spec.py").read_text(), g); ar = c.get("area") or [-3300, 1900, -3650, 2800]; J, G = [], []
+    B = Path(a.scene).resolve() / "build"; c = found(json.load(open(B / "auto.json"))); g = {"__file__": str(B / "spec.py")}; exec((B / "spec.py").read_text(), g); ar = c.get("area") or [-3300, 1900, -3650, 2800]; J, G = [], []
     for k, s in g["S"].items():
         f, m = B / f"cap/{k}-2.m.webp", B / f"measured/{k}.json"
         if a.ids and k not in a.ids or k in g.get("SEC", ()) or not f.exists() or not m.exists(): continue

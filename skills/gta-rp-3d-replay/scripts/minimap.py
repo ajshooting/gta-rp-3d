@@ -3,11 +3,20 @@
 座標は GTA のワールド座標（x=東, y=北, m）。向きは「画面の上」の方位（度・北=0・時計回り＝カメラの向き）。
 """
 import math
+from pathlib import Path
 
 import cv2
 import numpy as np
 
 cv2.setNumThreads(1)
+
+SRC = Path(__file__).resolve().parent.parent / "assets/maps/source"  # 地図画像と番地の一覧の、消えない置き場所
+
+
+def found(c):  # auto.json に書いた場所（作業フォルダなど）から消えていたら、SRC の物を使う
+    for k in ("atlas", "postals"):
+        if c.get(k) and not Path(c[k]).exists() and (SRC / Path(c[k]).name).exists(): c[k] = str(SRC / Path(c[k]).name)
+    return c
 
 # FollowBoard の 2D アトラス（3145x4096）: px = AX*x+BX, py = AY*y+BY
 # サイトの係数（0.33073880, 1453.48194, -0.32857088, 2761.50765）は縮尺が約0.3%ずれていて、場所により3〜10mずれる。

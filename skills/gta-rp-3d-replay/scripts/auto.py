@@ -23,11 +23,12 @@ import cv2, numpy as np
 
 H = Path(__file__).resolve().parent; sys.path.insert(0, str(H))
 import auto_read as rd, auto_screen as sc, auto_spec as sp
+from minimap import found
 
 T = lambda s: sum(int(v) * 60 ** (2 - i) for i, v in enumerate(s.split(":"))); say = lambda *a: print(*a, flush=True); codes = lambda f: {str(p["code"]) for p in json.load(open(f))}
 
 
-def load(sc): f = Path(sc) / "build/auto.json"; return f, json.load(open(f))
+def load(sc): f = Path(sc) / "build/auto.json"; return f, found(json.load(open(f)))
 def area(c): return ["--area", *c["area"]] if c.get("area") else []  # auto.json の "area": [x0, x1, y0, y1]。照合に使う地図の範囲。既定（track_*.py・postal.py の --area）の外へ出る人がいるときに書く
 def keep(f, c): f.write_text(json.dumps(c, ensure_ascii=False, indent=1))
 def run(name, *a, quiet=False):
@@ -40,13 +41,13 @@ def new(a):
     B = Path(a.scene) / "build"
     if (B / "auto.json").exists(): raise SystemExit(f"{B / 'auto.json'} がもうあります。作り直すなら、先にどけてください（手で直した所が消えるため）")
     (B / "cap").mkdir(parents=True, exist_ok=True); s, e = T(a.start), T(a.end); e += 86400 * (e < s); F = Path(a.files).expanduser() if a.files else B / "cap"
-    c = dict(day=a.day, start=s, end=e, step=5, at=a.at, patch=a.patch, atlas=str(F / "atlas.webp"), postals=str(F / "postals.json"), replay=str(F / "replay.json"), down="vcr-story-down.json", people={})
+    c = found(dict(day=a.day, start=s, end=e, step=5, at=a.at, patch=a.patch, atlas=str(F / "atlas.webp"), postals=str(F / "postals.json"), replay=str(F / "replay.json"), down="vcr-story-down.json", people={}))
     if Path(c["replay"]).exists():
         R = json.load(open(c["replay"])); d0 = dt.datetime.fromisoformat(a.day + "T00:00:00+09:00"); sec = lambda z: (dt.datetime.fromisoformat(z.replace("Z", "+00:00")) - d0).total_seconds(); c["fb_shift"] = sec(R["startAt"]); P = {t["streamerSlug"]: t["points"] for t in R["tracks"]}
         for q in R["streamers"]:
             n = [math.dist(p[1:3], a.at) for p in P.get(q["streamerSlug"], []) if s - 60 <= p[0] + c["fb_shift"] <= e + 60]; A = [v for v in q["archives"] if v.get("embed") and sec(v["startedAt"]) < s and (not v.get("endedAt") or sec(v["endedAt"]) > e)]
             if not n or min(n) > a.near: continue
-            v = next((v for v in A if v["platform"] == "youtube"), A[0] if A else None); c["people"][re.sub(r"\W", "", q["streamerSlug"])] = dict(name=q["name"], team=q["affiliation"], slug=q["streamerSlug"], **(dict(platform=v["platform"], video=v["embed"]["videoId"], j0=round(30 - sec(v["startedAt"]), 1)) if v else dict(platform="", video="", j0=0, skip="この時間の録画がない")))
+            v = next((v for v in A if v["platform"] == "youtube"), A[0] if A else None); c["people"][re.sub(r"\W", "", q["streamerSlug"])] = dict(name=q["name"], team=q.get("affiliation") or "", slug=q["streamerSlug"], **(dict(platform=v["platform"], video=v["embed"]["videoId"], j0=round(30 - sec(v["startedAt"]), 1)) if v else dict(platform="", video="", j0=0, skip="この時間の録画がない")))
         if not c["people"]: say(f"!! だれも見つかりません。replay.json は {R.get('day')} の配信日の記録です（深夜0時すぎの場面は、前の日の記録に入っている）。日付・時刻・--at・--near を確かめてください")
     keep(B / "auto.json", c); say(len(c["people"]), "人:", "、".join(q["name"] for q in c["people"].values())); say(f"{B/'auto.json'} を確かめ、足りない人を足してから: uv run auto.py go {a.scene}")
 
@@ -181,7 +182,7 @@ def measure(z):
         if "crop" in q: C, L, r["map"], r["codes"] = cut(k, B, c, q, S); put(m, C, 8)
         else: C = L = rd.sheet(f"{B}/cap/{k}-2.z.webp"); put(m, C, 8)  # 枠ぴったりに撮ってある画像
         h = round(100 * C[0].shape[0] / C[0].shape[1]); put(f"{B}/cap/{k}-2.m", [cv2.resize(v, (100, h), interpolation=cv2.INTER_AREA) for v in L], 12)  # 照合は横100pxで行う
-        b = ["--atlas", c["atlas"], "--sheet", f"{B}/cap/{k}-2.m.webp", "--t0", q["t0"], "--step", c["step"], "--cams", "FHC", "--patch", c["patch"], *area(c), "--workers", 2, "--out", f]; R = json.load(open(c["replay"])) if Path(c["replay"]).exists() else dict(tracks=[])
+        b = ["--atlas", c["atlas"], "--sheet", f"{B}/cap/{k}-2.m.webp", "--t0", q["t0"], "--step", c["step"], "--cams", "FHC", "--patch", c["patch"], *area(c), "--workers", 2, "--out", f]; R = json.load(open(c["replay"])) if Path(c.get("replay") or "").is_file() else dict(tracks=[])
         fb = any(t["streamerSlug"] == q.get("slug") and any(c["start"] - 60 <= p[0] + c["fb_shift"] <= c["end"] + 60 for p in t["points"]) for t in R["tracks"]); run("track_guided.py", *b, "--replay", c["replay"], "--slug", q["slug"], "--fb-shift", c["fb_shift"], *(["--hole", *c["hole"]] if c.get("hole") else [])) if fb else run("track_minimap.py", *b, "--cell", f"100x{h}", "--cols", 12, "--rows", 999, "--n", len(C))
     if S.get("down"): d = rd.down_words(rd.sheet(f"{B}/cap/{k}-2.d.webp"), S["down"]["words"]); on, sc_ = d >= 0.6, 1
     elif "down" in S: on, sc_ = [], 1  # null = ダウンを探さない
@@ -232,7 +233,7 @@ def postal(z):
 
 def rough(B, c, P):
     """粗い記録（replay.json）を、測れなかった所の補いにする。測れた人どうしを比べて、記録の遅れも決める → {画面から測れていない人: 点}"""
-    if not Path(c["replay"]).exists(): return {}
+    if not Path(c.get("replay") or "").is_file(): return {}
     R = {t["streamerSlug"]: [(p[0] + c["fb_shift"], p[1], p[2]) for p in t["points"] if c["start"] - 90 <= p[0] + c["fb_shift"] <= c["end"] + 90] for t in json.load(open(c["replay"]))["tracks"]}; best = []
     for sh in range(-30, 31, 2):
         d = [min(math.dist(q, p[1:]), 80) for k, L in P.items() for p in R.get(c["people"][k].get("slug"), ()) if (q := sp.at(L, [v[0] for v in L], p[0] + sh))]

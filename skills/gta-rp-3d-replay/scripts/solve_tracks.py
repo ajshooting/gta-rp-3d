@@ -13,8 +13,8 @@ spec.py に書く物:
   ROOM         店内がある場面だけ: room.js のパス（場面フォルダから）
   DECK         橋や高架がある場面だけ: [{"pts": [[x, y, 路面の高さ], …], "w": 幅}, …]。海や道路の上に重なる床は、指定しないと車が下を走る
   S = { id: { … } }
-    seg    [(開始, 終了, 動き, {…})]  動き = foot / car / bike / heli / lying / ride / gap
-           {fix: [(時刻, x, y[, z])], fixonly, note, z, alt, with（同乗の相手）, at（倒れた場所）, conf, c, jump, hard}
+    seg    [(開始, 終了, 動き, {…})]  動き = foot / car / bike / heli / lying / ride / gap / boat（海の上） / diver（泳ぐ・潜る。z = 海面からの深さ、マイナス）
+           {fix: [(時刻, x, y[, z])], fixonly, note, z, alt, with（同乗の相手）, at（倒れた場所）, conf, c, jump, hard, seen（look.py holes の食い違いを画面で確かめた、その理由）}
     drop   [(開始, 終了)]             使わない時間（ダウン後の観戦画面など）
     room   [(開始, 終了[, 階])]       店内にいる時間。その階の床に乗せ、壁と家具を通り抜けない。階は room.js の floors の id（1階だけの店なら省く）。階が変わる所は stairs を通る
     z      [(開始, 終了, 高さ)]       画面の景色で分かっている高さ（屋上など）
@@ -296,8 +296,9 @@ class Room:
 
 
 ROOM = Room(SC / spec.ROOM) if getattr(spec, "ROOM", None) else None
-VEH = ("car", "bike", "heli")
-SG = {"foot": (3, 1.2), "car": (5, 4.5), "bike": (5, 5), "heli": (12, 7), "lying": (2, 0.05)}  # 動きごとの、点のばらつき(m)と加速の大きさ
+VEH = ("car", "bike", "heli", "boat")
+AS = {"bike": "car", "lying": "foot", "boat": "car", "diver": "foot"}  # 画面の地図では、水上バイクは車、泳ぎは徒歩と同じ見え方
+SG = {"foot": (3, 1.2), "car": (5, 4.5), "bike": (5, 5), "heli": (12, 7), "lying": (2, 0.05), "boat": (6, 4), "diver": (4, 0.8)}  # 動きごとの、点のばらつき(m)と加速の大きさ
 
 
 def smooth(ob, t0, t1, acc, dt=1.0, still=0):
@@ -422,13 +423,13 @@ def person(k):
         ob = []
         if not o.get("fixonly"):
             for t, v in P.items():
-                if p <= t <= q and KD[v[4]] == {"bike": "car", "lying": "foot"}.get(m, m):
+                if p <= t <= q and KD[v[4]] == AS.get(m, m):
                     h = math.radians(v[3]); w = FIX[v[4]] * (v[0] > 0); ob.append((t, v[1] + w * math.sin(h), v[2] + w * math.cos(h), SG[m][0] * (1 if v[0] > 0.6 else 1.35 if v[0] > 0.5 else 1.8) if v[0] else 28))
         fz = [(T(r[0]), r[3]) for r in o.get("fix", ()) if len(r) > 3]; ob += [(T(r[0]), r[1], r[2], 0.9) for r in o.get("fix", ())]
         if "at" in o:
             ob = [(p, o["at"][0], o["at"][1], 0.9)]
         if not ob:
-            log.append(f"!! 点なし {k} {hms(p)} {m}"); continue
+            same = m in (out[-1]["mode"] if out else None, seg[n + 1][2] if n + 1 < len(seg) else None); log.append(f"点なし {k} {hms(p)} {m}（前後と同じ動きなので、つながる）" if same else f"!! 区間が消えた {k} {hms(p)} {m}（測れた点が無い。画面から位置を決めて、fix か path で書く）"); continue
         hi = q
         if m != "lying" and n + 1 < len(seg) and seg[n + 1][2] == "lying" and not seg[n + 1][3].get("jump") and 0 <= nt - q < 15:  # 倒れた場所へつなぐ
             w = seg[n + 1][3]; w = w["at"] if "at" in w else w["fix"][0][1:3] if w.get("fix") else None; hi = max(q, nt - 0.4)
@@ -448,7 +449,9 @@ def person(k):
         L1 = {"heli": 16, "car": 9, "bike": 9}.get(m, 4.5); cf = [max(o.get("c", 0), 0 if o.get("fixonly") or "at" in o or (r[3] < L1 and r[4] <= 6) else 1 if r[4] <= 20 else 2) for r in R]; real = [t for t, v in P.items() if v[0]] + ([] if o.get("c") else [T(z[0]) for z in o.get("fix", ())])
         if real and m in VEH:  # 道に沿って補った点は、読めた点から離れるほど確かさを下げる
             cf = [max(c, 2 if d > 20 else 1 if d > 7 else 0) for c, d in ((c, min(abs(t - r[0]) for t in real)) for c, r in zip(cf, R))]
-        if m == "heli":
+        if m in ("boat", "diver"):  # 海面は 0。泳ぎの深さは z か fix の4つめで書く
+            q2 = [(r[0], r[1], r[2], o.get("z", 0.3 if m == "boat" else -1.5), c) for r, c in zip(R, cf)]
+        elif m == "heli":
             al = sorted([(T(t), z) for t, z in s.get("alt", ())] + fz); X, Z = [t for t, _ in al], [z for _, z in al]
             q2 = [(r[0], r[1], r[2], max(float(np.interp(r[0], X, Z)) if al else ground(r[1], r[2]) + 60, ground(r[1], r[2]) + 0.3), c) for r, c in zip(R, cf)]
         else:
@@ -490,7 +493,7 @@ def person(k):
         for r in out:
             if T(p) <= r["t"] <= T(q) and not r.get("note"):
                 r["note"] = x
-    out.sort(key=lambda q: q["t"]); o = []; lim = {"heli": 95, "car": 75, "bike": 75, "ride": 75}
+    out.sort(key=lambda q: q["t"]); o = []; lim = {"heli": 95, "car": 75, "bike": 75, "ride": 75, "boat": 45}
     for e, side in ((START, 0), (END, 1)):  # 場面の外の点は捨て、境目の1点だけを残す
         i = next((i for i in (range(len(out)) if not side else range(len(out) - 1, -1, -1)) if (out[i]["t"] > e if not side else out[i]["t"] < e)), None)
         if i is None:
@@ -515,7 +518,7 @@ def person(k):
             d = math.hypot(q["x"] - o[-1]["x"], q["y"] - o[-1]["y"]); dt = q["t"] - o[-1]["t"]
             if dt > 45 and d > 60 and not s.get("nogap"):  # 測れない間に遠くへ動いていたら、つながず「不明」にする
                 o.append(dict(o[-1], t=o[-1]["t"] + 1, mode="gap", note="この間は画面から位置を読めていません", conf="低")); q["jump"] = True; log.append(f"空き {k} {hms(o[-1]['t'])}→{hms(q['t'])} {d:.0f}m")
-            elif d / max(dt, 0.1) > lim.get(q["mode"], 13) and d > 4:
+            elif d / max(dt, 0.1) > lim.get(q["mode"], 13) * (1.4 if q["mode"] == o[-1]["mode"] in ("car", "bike", "heli", "boat") else 1) and d > 4:  # 乗り物の少しの速すぎは、読みの誤差。「跳び」にすると、止まっては跳ぶ動きになる
                 q["jump"] = True; log.append(f"跳び {k} {hms(o[-1]['t'])} {o[-1]['mode']}→{q['mode']} {d:.0f}m/{dt:.1f}秒")
         o.append(q)
     return o, log
@@ -560,7 +563,7 @@ if __name__ == "__main__":
         for l in log:
             print(" ", l)
     old = {k: old[k] for k in S if k in old}; json.dump(old, open(cache, "w"), ensure_ascii=False)
-    M = ["foot", "car", "bike", "heli", "lying", "ride", "gap"]; NT = []; out = []
+    M = ["foot", "car", "bike", "heli", "lying", "ride", "gap", "boat", "diver"]; M = M[: 1 + max([6] + [M.index(q["mode"]) for L in old.values() for q in L])]; NT = []; out = []
     for k, L in old.items():
         rows = []
         for q in L:

@@ -6,7 +6,7 @@
 
 ## 流れ
 
-用意する物は3つ。`--files` のフォルダに置く（取得元は [sources.md](sources.md)）。
+用意する物は3つ。`--files` のフォルダに置く（取得元は [sources.md](sources.md)）。地図画像と番地の一覧は、`assets/maps/source/` に入れておけば、どの場面でも使い回せる（`--files` に無いときは、ここを探す）。**作業用の一時フォルダだけに置かない**。片付けで消えて、後から測り直せなくなる。
 
 | ファイル | 中身 |
 |---|---|
@@ -166,8 +166,9 @@ uv run auto.py go <場面フォルダ>
 3. `spec.py` を書く。書いたら `AUTO = True` と `data.js` の1行目を消す（残っていると `go` が上書きする）
 4. `rematch.py <場面>`（出すだけ）→ `--write` で、車・ヘリの抜けを埋める
 5. `solve_tracks.py` →「跳び」の一覧をなくす（病院への復帰など、本当に一気に移る所だけ残す）→ `look.py fix` → `look.py clock`
-6. `data.js` の出来事・生死・説明を書く。時刻は `spec.py` と同じ値にする
-7. `director.mjs` → `check_data.mjs` → `catalog.mjs` → ブラウザ
+6. `look.py trace` で車とヘリを全員測り直し、5 をもう一度 → `look.py holes`（測れていない長い区間・縮尺の食い違い・速すぎる点・向きと逆へ進む点）→ `look.py gauge`（乗り降りの時刻）→ `look.py bells`（警察の時計）→ `look.py redo` で範囲を絞って測り直す。読めない間は `look.py see` と `pace`（[measure.md](measure.md) の「抜けた間を照合し直す」）→ 5 に戻る
+7. `data.js` の出来事・生死・説明を書く。時刻は `spec.py` と同じ値にする
+8. `director.mjs` → `check_data.mjs` → `catalog.mjs` → ブラウザ
 
 **測っている間に、指定書を仮組みする**（メイズ銀行、40人・27分のとき）。`go` の番地の段は35人で約20分かかる。その間に、別のフォルダへ `auto/<id>.json` を `measured/` として写し、`spec.py` と `data.js` を書いて `solve_tracks.py` を回すと、跳びの大半を先に直せる。番地が済んだら `measured/` を本物に差しかえて、もう一度回す。
 
@@ -175,6 +176,18 @@ uv run auto.py go <場面フォルダ>
 - 地図がとても小さい人（画面の左上に幅5%ほど）も、模様の照合で測れる。`screens.json` の `map` を目で書き、重なる無線の札を `hide` に入れる。番地は読めないので、ずれは十数mになる
 
 `solve_tracks.py` は、徒歩の点の間に歩けない速さ（60m以上・9〜75m/s・8秒以上）で移った所があると、車に乗ったものとして分ける。
+
+## できあがった場面に、後から1人足す
+
+ほかの人の測定と、手で書いた `spec.py`・`data.js` に触れずに足せる。メイズ銀行では、見取り図・切り出し・測定を合わせて約6分で済んだ（31分ぶん、373コマ）。
+
+1. 一時フォルダに、その人だけの作業場を作る。`build/auto.json` を写して `people` を1人だけにし、`build/screens.json` もその人の分だけ書く
+2. コマを切り出し、`auto.py go <作業場>` を通す。最後の `director.mjs` は、ビューアの外なので失敗する。測定は終わっているので、無視してよい
+3. `build/cap/`・`build/auto/`・`build/measured/` のその人のファイルを場面へ写し、`auto.json` の `people` と `screens.json` にその人の項目を足す
+4. `spec.py` の `T0` と `S` に書く。`look.py clock --also <その人> <同乗の相手> <開始> <終了>` で時計のずれを見て、`SHIFT` に入れる（`data.js` の `j0` からは同じ秒を引く）
+5. その人の車に乗っていた人の `ride` を、その人へ付けかえる → `solve_tracks.py` → `--compare`・`look.py holes`
+
+警察でもギャングでもない人（救急隊、通りがかりの人）は、`TEAMS` の5つ目に `'neutral'` と書いた組に入れる。おまかせは、敵にも数えず、窓も取らない。
 
 ## 機械では決められないこと（`review.md` に出る物と、出ない物）
 
