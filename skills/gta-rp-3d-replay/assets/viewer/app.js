@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { DATA, MASK, TERRAIN, ROOFS, BLOCKS, ROOM, PLAN, SHOTS, NO_MAP } from './scene.js';
+import { DATA, MASK, DETAIL, TERRAIN, ROOFS, BLOCKS, ROOM, PLAN, SHOTS, NO_MAP, FLAT } from './scene.js';
 import { buildRoom, roomFloors, roomHole, roomToWorld } from './room.js';
 import { DECK_LABELS, samePost, linkEvents } from './helpers.js';
 import { PIER } from './places.js';
@@ -93,8 +93,8 @@ async function decodeRoofs() { // 0=建物なし 1=高さ不明 それ以外=(�
   for (let j = 0; j < h; j++) for (let i = 1, k = j * w + 1; i < w; i++, k++) d[k] += d[k - 1];
   roof = d;
 }
-async function decodeMask() {
-  const bin = Uint8Array.from(atob(MASK.b64), (c) => c.charCodeAt(0));
+async function decodeMask(D = MASK) {
+  const bin = Uint8Array.from(atob(D.b64), (c) => c.charCodeAt(0));
   const ds = new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   return new Uint8Array(await new Response(ds).arrayBuffer());
 }
@@ -167,6 +167,38 @@ function pierDist(x, y) {
 }
 
 let terrainMat, waterMat, bldMat, bldUniform = { value: 0 };
+function landColor(c, n, z) { // 地図の区分 → 色。n = 少しだけ変えるむら、z = 高さ
+  if (c === 0) { const dd = clamp(-z / 22, 0, 1); return z > 2 ? [0.11, 0.36, 0.5] : [0.22 - 0.16 * dd, 0.42 - 0.22 * dd, 0.46 - 0.16 * dd]; }
+  if (c === 1) return [0.86 + n, 0.77 + n, 0.55 + n];
+  if (c === 3) { const hh = clamp(z / 150, 0, 1); return [0.33 - 0.08 * hh + n, 0.5 - 0.1 * hh + n, 0.27 - 0.05 * hh + n]; }
+  return c === 4 ? [0.2, 0.215, 0.24] : c === 5 ? [0.4 + n, 0.41 + n, 0.43 + n] : [0.55 + n, 0.56 + n, 0.58 + n];
+}
+// 街灯の無い広い舗装（滑走路など）は光らせない
+const roadGlow = (x, y) => { let g = 1; for (const u of PLACES.unlit || []) g = Math.min(g, smooth(0.9, 1.1, Math.hypot(x - u.x, y - u.y) / u.r)); return g; };
+let detail = null; // 街の中の細かい区分 DETAIL を塗った絵（色と、道の明かり）。地面の材質に withDetail で重ねる
+async function buildDetail() {
+  if (!DETAIL) return;
+  const D = DETAIL, q = await decodeMask(D), d = new Uint8Array(D.W * D.H * 4);
+  for (let j = 0, k = 0, p = 0; j < D.H; j++) for (let i = 0; i < D.W; i++, k++, p += 4) {
+    const c = q[k], x = D.X0 + (i + 0.5) * D.C, y = D.Y1 - (j + 0.5) * D.C, col = landColor(c, hash(i, j) * 0.05 - 0.025, c === 0 || c === 3 ? heightAt(x, y) : 0);
+    d[p] = col[0] * 255; d[p + 1] = col[1] * 255; d[p + 2] = col[2] * 255; d[p + 3] = c === 4 ? 255 * roadGlow(x, y) : 0;
+  }
+  const t = new THREE.DataTexture(d, D.W, D.H); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true;
+  detail = { t, at: new THREE.Vector4((D.X0 - X0) / (W * C), (Y1 - D.Y1) / (H * C), W * C / (D.W * D.C), H * C / (D.H * D.C)), px: new THREE.Vector2(0.5 / D.W, 0.5 / D.H) };
+}
+function withDetail(mat, road) { // road = 道の明かりを足す（夜の地面）。足さないなら、その色のまま光らせる
+  if (!detail) return mat;
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uDet = { value: detail.t }; sh.uniforms.uDetAt = { value: detail.at }; sh.uniforms.uDetPx = { value: detail.px };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uDet; uniform vec4 uDetAt; uniform vec2 uDetPx; vec4 det; float inDet;')
+      .replace('#include <map_fragment>', `vec2 du = (vec2(vMapUv.x, 1.0 - vMapUv.y) - uDetAt.xy) * uDetAt.zw;
+        inDet = step(0.0, du.x) * step(du.x, 1.0) * step(0.0, du.y) * step(du.y, 1.0);
+        det = (texture2D(uDet, du + uDetPx) + texture2D(uDet, du - uDetPx) + texture2D(uDet, du + uDetPx * vec2(1.0, -1.0)) + texture2D(uDet, du + uDetPx * vec2(-1.0, 1.0))) * 0.25; // マスの角をならす
+        diffuseColor *= mix(texture2D(map, vMapUv), vec4(det.rgb, 1.0), inDet);`)
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance *= mix(texture2D(emissiveMap, vEmissiveMapUv).rgb, ${road ? 'det.a * vec3(1.0, 0.305, 0.045)' : 'det.rgb'}, inDet);`);
+  };
+  mat.customProgramCacheKey = () => 'detail' + road; return mat;
+}
 function buildTerrain() {
   // 地表テクスチャ（自作配色）
   const S = 2, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S;
@@ -175,23 +207,16 @@ function buildTerrain() {
   const ge = em.getContext('2d'), eimg = ge.createImageData(W * S, H * S), ed = eimg.data;
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const k = j * W + i, c = cls[k], n = hash(i, j) * 0.08 - 0.04, z = hgt[k];
-    let col, glow = 1; if (c === 4) for (const u of PLACES.unlit || []) glow = Math.min(glow, smooth(0.9, 1.1, Math.hypot(cellX(i) - u.x, cellY(j) - u.y) / u.r)); // 街灯の無い広い舗装（滑走路など）は光らせない
-    if (c === 0) { const dd = clamp(-z / 22, 0, 1); col = z > 2 ? [0.11, 0.36, 0.5] : [0.22 - 0.16 * dd, 0.42 - 0.22 * dd, 0.46 - 0.16 * dd]; }
-    else if (c === 1) col = [0.86 + n, 0.77 + n, 0.55 + n];
-    else if (c === 3) { const hh = clamp(z / 150, 0, 1); col = [0.33 - 0.08 * hh + n, 0.5 - 0.1 * hh + n, 0.27 - 0.05 * hh + n]; }
-    else if (c === 4) col = [0.2, 0.215, 0.24];
-    else if (c === 5) col = [0.4 + n, 0.41 + n, 0.43 + n];
-    else col = [0.55 + n, 0.56 + n, 0.58 + n];
+    const col = landColor(c, n, z), glow = c === 4 ? roadGlow(cellX(i), cellY(j)) : 0;
     for (let dy = 0; dy < S; dy++) for (let dx = 0; dx < S; dx++) {
       const p = ((j * S + dy) * W * S + i * S + dx) * 4;
       d[p] = col[0] * 255; d[p + 1] = col[1] * 255; d[p + 2] = col[2] * 255; d[p + 3] = 255;
-      const road = c === 4 ? glow : 0;
-      ed[p] = road * 255; ed[p + 1] = road * 150; ed[p + 2] = road * 60; ed[p + 3] = 255;
+      ed[p] = glow * 255; ed[p + 1] = glow * 150; ed[p + 2] = glow * 60; ed[p + 3] = 255;
     }
   }
   g.putImageData(img, 0, 0); ge.putImageData(eimg, 0, 0);
   // 6mメッシュのギザギザを少しだけならす
-  const cv2 = document.createElement('canvas'); cv2.width = W * S * 2; cv2.height = H * S * 2;
+  const F = DETAIL && W * H * 16 > 16e6 ? 1 : 2, cv2 = document.createElement('canvas'); cv2.width = W * S * F; cv2.height = H * S * F; // スマホでは、1600万画素を超える絵が出ない。街の中は DETAIL が塗るので、まわりは粗くてよい
   const g2 = cv2.getContext('2d'); g2.imageSmoothingEnabled = true; g2.filter = 'blur(1.6px)'; g2.drawImage(cv, 0, 0, cv2.width, cv2.height);
   const tex = new THREE.CanvasTexture(cv2); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   const etex = new THREE.CanvasTexture(em); etex.colorSpace = THREE.SRGBColorSpace;
@@ -204,13 +229,13 @@ function buildTerrain() {
     pos.setY(k, heightAt(gx, gy));
   }
   geo.computeVertexNormals();
-  terrainMat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0, emissiveMap: etex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0 });
+  terrainMat = withDetail(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, metalness: 0, emissiveMap: etex, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0 }), true);
   const mesh = new THREE.Mesh(geo, terrainMat);
   mesh.position.copy(V(xc, yc, 0));
   scene.add(mesh);
   if (HOLE && (!HOLE.room || HOLE.pit)) {
     const pit = HOLE.pit && (([x, y]) => { const a = -ROOM.rot * Math.PI / 180, p = V(x, y, 0); return { x: p.x, y: p.z, w: HOLE.pit.w, h: HOLE.pit.h, c: Math.cos(a), s: Math.sin(a) }; })(roomToWorld(ROOM, HOLE.pit.x, HOLE.pit.y)); // 地下のある店は、その真上の地面だけをうすくする
-    const gm = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, transparent: true, opacity: pit ? 0.3 : 0.09, depthWrite: false, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.12 });
+    const gm = withDetail(new THREE.MeshStandardMaterial({ map: tex, roughness: 1, transparent: true, opacity: pit ? 0.3 : 0.09, depthWrite: false, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.12 }), false);
     gm.userData.kind = 'T'; terrainMat.userData.kind = 'T'; cutMaterial(terrainMat, holeUni, false, false, pit); cutMaterial(gm, holeUni, true, false, pit);
     const ghost = new THREE.Mesh(geo, gm); ghost.position.copy(mesh.position); ghost.renderOrder = 6; scene.add(ghost); ghosts.push(ghost);
   }
@@ -1823,17 +1848,20 @@ function applyLight() {
 // ---------------------------------------------------------------- main
 // 見出し・凡例・説明文を data.js から入れる
 function fillPage() {
-  document.title = SCENE.title; $('ttl').innerHTML = `${esc(SCENE.title)}<small>${esc(SCENE.subtitle || '')}${NO_MAP ? '・地図データなし（地面はおおまか）' : ''}</small>`;
+  document.title = SCENE.title; $('ttl').innerHTML = `${esc(SCENE.title)}<small>${esc(SCENE.subtitle || '')}${NO_MAP ? '・地図データなし（地面はおおまか）' : FLAT ? '・街は簡略版' : ''}</small>`;
   $('cams').innerHTML = CAMERAS.map((c) => `<button type="button" data-cam="${esc(c.id)}">${esc(c.name)}</button>`).join('');
   $('legend').innerHTML = (TEAMS.map(([, name, , color]) => `<span><i style="background:${esc(color)}"></i>${esc(name)}</span>`).join(''));
-  $('about-body').innerHTML = ABOUT;
+  $('about-body').innerHTML = (FLAT ? `<h3>街の表示について</h3>
+<p>いま出ている街は、公開用の簡略版です。道路・海・建物の輪郭は GTA5 の平面の地図から写し、画像とゲームの3Dの形は入れていません。建物の高さは、屋上に人が立っていた所だけその高さに合わせ、ほかは仮の高さです。坂は、車や人が通った所の高さからのおおまかな形です。下の説明にある「建物の形」「地面の高さ」「床の形」は、作った人が手元で見ている版のことです。</p>
+<p>非公式のファン作品で、お金は稼いでいません。Grand Theft Auto V の権利は Rockstar Games に、各配信の権利は配信者にあります。</p>
+` : '') + ABOUT;
 }
 async function main() {
   fillPage();
   cls = await decodeMask(); await decodeTerrain(); await decodeRoofs();
   hgt = buildHeights();
   resolveTracks();
-  buildTerrain();
+  await buildDetail(); buildTerrain();
   buildBuildings();
   buildLandmarks();
   if (YACHT) yachtObj = buildYacht();

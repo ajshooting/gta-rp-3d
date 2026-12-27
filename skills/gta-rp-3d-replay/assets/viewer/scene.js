@@ -3,13 +3,17 @@
 export const SCENE_ID = new URLSearchParams(location.search).get('scene') || '';
 if (!/^[\w-]+\/[\w-]+$/.test(SCENE_ID)) { location.replace('../'); await new Promise(() => {}); } // 指定が無ければ、選ぶ画面へ
 export const SCENE_DIR = new URL(`../servers/${SCENE_ID}/`, import.meta.url).href;
-// GTA5 のデータから作った地図は配れないので、リポジトリには入れていない。無いときは、ある物（自作の店内など）だけ読み、地面は測った車の高さからおおまかに作る
+// GTA5 のデータから作った地図は配れないので、リポジトリには入れていない。無いときは、公開用の簡略版（map.flat.js。scripts/flat.py が作る）を使う。
+// それも無い場面は、ある物（自作の店内など）だけ読み、地面は測った車の高さからおおまかに作る。?map=flat を付けると、手元でも公開用の見え方になる
 export let NO_MAP = false;
+const flat = () => import(SCENE_DIR + 'map.flat.js');
 async function loadMap() {
+  if (new URLSearchParams(location.search).get('map') === 'flat') return flat();
   try { return await import(SCENE_DIR + 'map.js'); } catch (e) {
     const src = await fetch(SCENE_DIR + 'map.js').then((r) => r.text()), out = {}, lack = [];
     for (const [, name, file] of src.matchAll(/^(?:import|export) \{ (\w+)[^}]*\} from '([^']+)'/gm)) await import(new URL(file, SCENE_DIR).href).then((q) => { out[name] = q[name]; }, () => lack.push(file));
     if (!lack.length) throw e; // 地図はそろっているのに読めない＝map.js の書き間違い
+    if ((await fetch(SCENE_DIR + 'map.flat.js')).ok) return flat();
     console.warn(`地図データがありません（${lack.map((f) => f.split('maps/').pop()).join('、')}）。作り方は maps/README.md`);
     NO_MAP = true; return { ...out, MASK: out.MASK || await roughMask(), TERRAIN: out.TERRAIN || await roughGround(await import(SCENE_DIR + 'data.js')) };
   }
@@ -36,5 +40,5 @@ async function roughGround({ ACTORS, HOLE }) { // 車とバイクが通った所
 }
 const [d, m, p] = await Promise.all([import(SCENE_DIR + 'data.js'), loadMap(), import(SCENE_DIR + 'plan.js')]);
 export const DATA = d;
-export const { MASK, TERRAIN = null, ROOFS = null, BLOCKS = null, UNDER = null, ROOM = null } = m; // MASK（地図の区分）だけは必ず要る
+export const { MASK, DETAIL = null, TERRAIN = null, ROOFS = null, BLOCKS = null, UNDER = null, ROOM = null, FLAT = false } = m; // MASK（地図の区分）だけは必ず要る。DETAIL は、街の中だけの細かい区分（色を塗るのに使う）。FLAT は、公開用の簡略版
 export const { PLAN = null, SHOTS = null } = p;

@@ -1,9 +1,10 @@
 # 地図データ
 
-GTA5 のデータから作った地図は、権利が Rockstar Games にあり、配ってよいか確認できていないので、リポジトリには入れていません。無くても 3D は開けます（地面は測った車の高さから作ったおおまかな物になり、街の建物とユニオン銀行の地下は出ません）。
+GTA5 の3Dのデータから作った地図は、権利が Rockstar Games にあり、配ってよいか確認できていないので、リポジトリには入れていません。無いときは、公開用の簡略版（`flat/`）で開きます。
 
 | ファイル | リポジトリに | 作り方 |
 | --- | --- | --- |
+| `flat/` | ある | 公開用の簡略版の街（`scripts/flat.py`）。平面の地図から写した区分と輪郭（画像は入れない）と、測った人の動きから作った高さ・地下。元の地図の権利は Rockstar Games |
 | `vangelico-vcr/room.js` | ある | 宝石店の店内。配信の景色と測った位置から起こした自作 |
 | `pacific-vcr/room.js` | ある | パシフィック銀行の中。同上 |
 | `maze-vcr/room.js` | ある | メイズ銀行の中（1階と、一段低い車庫）。同上 |
@@ -17,4 +18,4 @@ GTA5 のデータから作った地図は、権利が Rockstar Games にあり�
 | `union-underground/floor.npz` `undermesh.js` | ない | `scripts/floor.py`（地下の床と形） |
 | `source/atlas.webp` `source/postals.json` | ない | 位置を測るときの地図画像と番地の一覧。取得元は [sources.md](../../references/sources.md)。測るときだけ使い、3D には要らない |
 
-元のデータの場所と使うときの注意は、[sources.md](../../references/sources.md) の「床のデータ」にあります。元のデータも、作った地図も、自分で見る用にとどめてください。
+元のデータの場所と使うときの注意は、[sources.md](../../references/sources.md) の「床のデータ」にあります。元のデータも、`flat/` 以外の作った地図も、自分で見る用にとどめてください。

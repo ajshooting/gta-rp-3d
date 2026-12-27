@@ -51,3 +51,6 @@ skills/gta-rp-3d-replay/references/local.md
 .env*
 *.pem
 *.key
+
+# 公開用の一式（site.mjs が作る）
+_site/

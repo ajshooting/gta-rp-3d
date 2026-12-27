@@ -4,7 +4,9 @@ GTA RP の事件を、関係者の配信から位置・高度・生死を測っ�
 
 ## 見かた
 
-このフォルダでサーバーを起動します。
+公開している版は https://ajshooting.github.io/gta-rp-3d/ です。街は、配れるデータだけで作った簡略版です（下の「公開の仕組み」）。
+
+手元で開くときは、このフォルダでサーバーを起動します。
 
 ```bash
 python3 -m http.server 8790 --bind 127.0.0.1
@@ -61,14 +63,37 @@ node skills/gta-rp-3d-replay/scripts/catalog.mjs .
 
 手元で使っている地図はロスサントスの街（x −2300〜1504、y −3504〜600）です。`maps/los-santos-north` には、地面の高さと区分だけを北の山（y 2808）まで広げた物があります（建物の形は街の中だけ）。その外で起きた事件は、`terrain.py` と `make_mask.py` で地図を足す所から始めます。
 
+## 公開の仕組み
+
+`main` に push すると、[GitHub Actions](.github/workflows/pages.yml) がデータを点検し、使うファイルだけを集めて（`site.mjs`）、GitHub Pages に出します。リポジトリの Settings → Pages で、Source を「GitHub Actions」にしておきます。測る途中の材料（`build/`）やメモは出しません。
+
+公開する街は、ゲームの3Dの形を使わず、[flat.py](skills/gta-rp-3d-replay/scripts/flat.py) が次の物だけから作ります。
+
+- 道路・海・建物の輪郭：GTA5 の平面の地図の画像から写した区分。画像そのものは入れていない。街は2m、遠くは6mの細かさ
+- 建物の高さ：屋上に人が立っていた所は、その人の高さ。ほかは仮の高さ
+- 坂：車や人が通った所の高さをつないだ、おおまかな形
+- ユニオン銀行の地下：人が通った所のまわりだけ
+
+人の高さは、もともと手元の床のデータに合わせて決めた値です。手元に地図があるときは、手元の地図のほうで開きます。公開する見え方を手元で見るには、アドレスの後ろに `&map=flat` を付けます。
+
+場面を足したら、場面のフォルダに `map.flat.js` を置き（ほかの場面から写す）、街を作り直してから、公開する一式が作れるか試します。
+
+```bash
+uv run skills/gta-rp-3d-replay/scripts/flat.py .
+```
+
+```bash
+node skills/gta-rp-3d-replay/scripts/site.mjs . _site
+```
+
 ## 入れていない物
 
 次の物は `.gitignore` で外してあります。
 
-- **GTA5 のデータから作った地図**（区分・地表と屋根の高さ・建物の形・床の形）。権利は Rockstar Games にあり、再配布の許可を確認できていません。無くても 3D は開けますが、地面はおおまかになり、街の建物とユニオン銀行の地下は出ません。作り方は [maps/README.md](skills/gta-rp-3d-replay/assets/maps/README.md) にあります
+- **GTA5 の3Dのデータから作った地図**（地表と屋根の高さ・建物の形・床の形）と、地図の画像。権利は Rockstar Games にあり、再配布の許可を確認できていません。無いときは、公開用の簡略版の街で開きます。作り方は [maps/README.md](skills/gta-rp-3d-replay/assets/maps/README.md) にあります
 - 配信の映像・コマと、そこから作った照合用の手本
 - FollowBoard の位置の記録の写し
 
 ## 権利について
 
-非公式のファンによる再現です。Grand Theft Auto V の権利は Rockstar Games に、各配信の権利は配信者にあります。
+非公式・非営利の、ファンによる再現です。Rockstar Games、VCR STORY の運営、配信者のみなさんとは関係ありません。Grand Theft Auto V の権利は Rockstar Games に、各配信の権利は配信者にあります。

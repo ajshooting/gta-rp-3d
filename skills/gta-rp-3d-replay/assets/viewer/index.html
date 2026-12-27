@@ -362,9 +362,10 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
   await fresh(new URL('app.js', location.href).href);
   if (/^[\w-]+\/[\w-]+$/.test(id)) for (const f of ['data.js', 'map.js', 'plan.js']) await fresh(new URL(`../servers/${id}/${f}`, location.href).href);
 }
-try { await import('./app.js'); } catch (e) {
+try { await import('./app.js'); sessionStorage.removeItem('retry'); } catch (e) {
   console.error(e);
-  document.getElementById('loading').innerHTML = 'この場面を開けませんでした。<a href="../">場面を選び直す</a>';
+  if (sessionStorage.getItem('retry') !== location.search) { sessionStorage.setItem('retry', location.search); location.reload(); } // 通信が一瞬切れただけのことがあるので、1回だけ開き直す
+  else document.getElementById('loading').innerHTML = 'この場面を開けませんでした。<a href="../">場面を選び直す</a>';
 }
 </script>
 </body>

@@ -1,0 +1,31 @@
+# main に push すると、公開用の一式を作って GitHub Pages に出す（Settings → Pages の Source は「GitHub Actions」）
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # 手でも走らせられる
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: データの点検
+        run: for f in servers/*/*/data.js; do echo "$f"; node skills/gta-rp-3d-replay/scripts/check_data.mjs "$f"; done
+      - name: 公開する物だけを集める
+        run: node skills/gta-rp-3d-replay/scripts/site.mjs . _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5
