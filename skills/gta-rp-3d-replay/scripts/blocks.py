@@ -10,6 +10,7 @@
   1. 要る区画を調べて落とす:  uv run blocks.py fetch tiles --area -630 -235 620 --area 0 -680 620     （中心x 中心y 半径m。大きさを表示してから --yes で落とす）
   2. 作る:                    uv run blocks.py build tiles --maps ../assets/maps/los-santos --area -630 -235 620 --area 0 -680 620
   3. 後から1か所足す:         uv run blocks.py add tiles --maps ../assets/maps/los-santos --area -165 -2400 560     （今の blocks.js を読み、その円の中だけ差しかえる。前の範囲の区画は要らない）
+  4. 街の外の施設を足す:      uv run blocks.py add tiles --maps ../assets/maps/los-santos --area 2511 -385 90 --wide ../assets/maps/san-andreas --only 2450 2600 -458 -270     （roofs.js が無い山や海辺。--only は木や崖を除くために必ず書く）
 
 blocks.js には、自分で引き直した輪郭（10cm単位）と高さだけを入れる。元の形や模様は入れない。元の形の権利は Rockstar Games にある。
 """
@@ -90,6 +91,14 @@ class Maps:
 
 
 # ---------------------------------------------------------------- 形にする
+class Wide(Maps):
+    """細かい街（los-santos）の外。roofs.js も歩ける床のデータも無いので、島全体の地図（san-andreas）の地面だけを使う"""
+    def __init__(self, d):
+        t = re.search(r'W: (\d+), H: (\d+), C: (\d+), X0: (-?\d+), Y1: (-?\d+), b64: "([^"]+)"', open(d / "terrain.js").read()); w, h, self.tc, self.tx, self.ty = map(int, t.groups()[:5]); self.G = np.cumsum(np.frombuffer(inflate(t[6]), "<i2").reshape(h, w).astype(int), 1) / 2 - 20
+        s = open(d / "mapmask.js").read(); w, h, self.mc, self.mx, self.my = (float(re.search(rf"\b{k}: (-?[\d.]+)", s)[1]) for k in ("W", "H", "C", "X0", "Y1")); self.m = np.frombuffer(inflate(re.search(r'b64: "([^"]+)"', s)[1]), np.uint8).reshape(int(h), int(w))
+        self.nav = np.zeros((0, 3)); self.R, self.rc, self.rx, self.ry = np.zeros((1, 1)), 6, 0, 0
+
+
 def segments(Z, B, step, small):
     """高さがなめらかに続く所を1つの屋根にまとめる。小さい物（手すり・室外機・アンテナ）は、まわりの屋根に入れる。屋根より低い小物（日よけ・ひさし・植木）は、縁をでこぼこにするので捨てる"""
     H, W = Z.shape; I = np.arange(H * W).reshape(H, W); e = [(I[:, :-1][k], I[:, 1:][k]) for k in [B[:, :-1] & B[:, 1:] & (np.abs(np.diff(Z, axis=1)) < step)]] + [(I[:-1][k], I[1:][k]) for k in [B[:-1] & B[1:] & (np.abs(np.diff(Z, axis=0)) < step)]]
@@ -204,14 +213,16 @@ def load(f):
 
 def add(a):
     """今の blocks.js に、新しい範囲だけを細かくして足す。前の範囲の区画を落とし直さなくてよい"""
-    d, M = Path(a.tiles), Maps(Path(a.maps)); f = Path(a.out or Path(a.maps) / "blocks.js"); old, ox, oy, areas = load(Path(a.maps) / "blocks.js"); P, gone = [], np.zeros(len(old), bool)
+    d, M = Path(a.tiles), Wide(Path(a.wide)) if a.wide else Maps(Path(a.maps)); f = Path(a.out or Path(a.maps) / "blocks.js"); old, ox, oy, areas = load(Path(a.maps) / "blocks.js"); P, gone = [], np.zeros(len(old), bool)
     mid = np.array([np.median(R[0], 0) / 10 + (ox, oy) for _, R in old]); H, W = M.R.shape; near = ni.binary_dilation(M.R > 0, iterations=1)
     with Pool(a.jobs) as pool:
         for cx, cy, r in a.area:
             box = [round(v / M.rc) * M.rc + o for v, o in ((cx - r - 60, M.rx % M.rc), (cx + r + 60, M.rx % M.rc), (cy - r - 60, M.ry % M.rc), (cy + r + 60, M.ry % M.rc))]; Z = None
             for _, z in pool.imap_unordered(top_of, [(0, d / Path(t["file"]).name, t["parts"]["near"], box) for t in near_tiles(d, [(cx, cy, r + 60)]) if (d / Path(t["file"]).name).exists()]): Z = z if Z is None else np.maximum(Z, z)
             Z = cv2.medianBlur(Z, 3); h, w = Z.shape; i, j = np.clip(((box[0] + (np.arange(w) + 0.5) * RES - M.rx) / M.rc).astype(int), 0, W - 1), np.clip(((M.ry - box[3] + (np.arange(h) + 0.5) * RES) / M.rc).astype(int), 0, H - 1)
-            q = solve(Z, near[np.ix_(j, i)], box[0], box[3], RES, 0.5, 64, 1.0 / RES, 3.0, M, pool, lambda x, y: np.median(np.hypot(x - cx, y - cy)) < r); P += [(len(P), *v) for v in q]
+            foot = near[np.ix_(j, i)]
+            if a.wide: foot = Z - M.ground(*np.meshgrid(box[0] + (np.arange(w) + 0.5) * RES, box[3] - (np.arange(h) + 0.5) * RES)) > 3.5  # 建物の目安が無いので、地面より 3.5m 高い所を全部見る。--only で、木や崖の無い範囲に絞る
+            q = solve(Z, foot, box[0], box[3], RES, 0.5, 64, 1.0 / RES, 3.0, M, pool, (lambda x, y: a.only[0] < np.median(x) < a.only[1] and a.only[2] < np.median(y) < a.only[3]) if a.only else lambda x, y: np.median(np.hypot(x - cx, y - cy)) < r); P += [(len(P), *v) for v in q]
             new = np.zeros((h, w), np.uint8)
             for v in q: cv2.fillPoly(new, [np.round(np.stack([(v[6][0][:, 0] - box[0]) / RES, (box[3] - v[6][0][:, 1]) / RES], 1)).astype(np.int32)], 1)
             k, l = ((mid[:, 0] - box[0]) / RES).astype(int), ((box[3] - mid[:, 1]) / RES).astype(int); on = (k >= 0) & (k < w) & (l >= 0) & (l < h); on[on] = new[l[on], k[on]] > 0
@@ -245,4 +256,5 @@ if __name__ == "__main__":
     p = s.add_parser("fetch"); p.add_argument("tiles"); p.add_argument("--area", **area); p.add_argument("--yes", action="store_true")
     p = s.add_parser("build"); p.add_argument("tiles"); p.add_argument("--maps", required=True); p.add_argument("--area", **area); p.add_argument("--out"); p.add_argument("--jobs", type=int, default=6); p.add_argument("--smooth", action="store_true")
     p = s.add_parser("add", help="今の blocks.js に、新しい範囲だけ足す"); p.add_argument("tiles"); p.add_argument("--maps", required=True); p.add_argument("--area", **area); p.add_argument("--out"); p.add_argument("--jobs", type=int, default=6)
+    p.add_argument("--wide", metavar="san-andreasのフォルダ", help="細かい街の外の施設を足すとき。地面だけを島全体の地図から取る"); p.add_argument("--only", type=float, nargs=4, metavar=("X0", "X1", "Y0", "Y1"), help="この四角の中の建物だけを足す")
     a = ap.parse_args(); {"fetch": fetch, "build": build, "add": add}[a.cmd](a)

@@ -319,6 +319,8 @@ def go(a):
     with mp.get_context("spawn").Pool(a.workers) as ex:
         SC, hold = settle(a, B, c, ex); keep(f, c); J = jobs(B, c, {k: SC[k] for k in Q if k not in hold}); keep(f, c)
         R = [k for k, q in Q.items() if not q.get("skip") and SC[k] and k not in hold and "clock" in q and all(has(k, "2." + n) for n in plan(SC[k], c) if n != "c" and (n != "a" or "crop" in q))]
+        for k in [*R]:  # 絵の枚数が、頼んだ枚数と違うなら、始まりの時刻も違う（全部の位置と出来事が、同じ秒だけずれる）
+            if (n := int((B / f"cap/{k}-2.z.meta").read_text().split(",")[3])) != Q[k]["n"]: R.remove(k); say(f"!! {Q[k]['name']}（{k}）: 切り出しは {n}枚なのに、{Q[k]['n']}枚のつもりになっている。何秒目から撮った絵かを確かめて、auto.json の t0・tp・n を直してください")
         for k, r in ex.imap_unordered(measure, [(k, str(B), c, Q[k], SC[k]) for k in R if "down" not in Q[k]]):
             q = Q[k]; q.update(r); w = q.setdefault("warn", {}); w.pop("map", None)
             say(f"{q['name']}: 位置を照合。" + (f"枠 {' → '.join(str(v[0]) for v in q['map'])}（番地{q['codes']}個）" if r.get("map") else "") + f" ダウン {[tuple(map(sp.HM, v)) for v in q['down']] or 'なし'}" + (f" 高度計 {len(q['alt'])}コマ" if q.get("alt") else ""))

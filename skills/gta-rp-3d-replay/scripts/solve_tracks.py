@@ -555,10 +555,10 @@ def compare(old):
                         if u <= t <= v and 0 < n < len(ts) and ts[n] - ts[n - 1] <= 6:
                             f = (t + sh - ts[n - 1]) / (ts[n] - ts[n - 1]); d.append(math.dist(Q[t][1:3], [R[ts[n - 1]][c] * (1 - f) + R[ts[n]][c] * f for c in (1, 2)]))
                     return sorted(d)
-                d = gap(0); al += d
+                d = gap(0); lent = w in getattr(spec, "BORROW", ()); al += [] if lent else d  # BORROW：乗せた人の点から位置を作った人。検算にならないので、全部の数に入れない
                 if d:
                     m, sh = min((float(np.median(g)), abs(x), x) for x in np.arange(-5, 5.1, 0.5) if len(g := gap(x)) >= len(d) * 0.8)[::2]
-                    print(f"{name(k)} → {name(w)} {hms(u)}〜{hms(v)}  {len(d)}コマ 中央値 {np.median(d):.0f}m 9割 {d[int(len(d) * 0.9)]:.0f}m" + (f"  ← {sh:+.1f}秒ずらすと {m:.0f}m。時計を疑う" if len(d) >= 5 and np.median(d) > 10 and m < min(20, np.median(d) * 0.6) else ""))
+                    print(f"{name(k)} → {name(w)} {hms(u)}〜{hms(v)}  {'（借りた位置。検算に数えない）' if lent else ''}{len(d)}コマ 中央値 {np.median(d):.0f}m 9割 {d[int(len(d) * 0.9)]:.0f}m" + (f"  ← {sh:+.1f}秒ずらすと {m:.0f}m。時計を疑う" if len(d) >= 5 and np.median(d) > 10 and m < min(20, np.median(d) * 0.6) else ""))
                 else:
                     print(f"{name(k)} → {name(w)} {hms(u)}〜{hms(v)}  比べられるコマなし")
             i = j

@@ -130,15 +130,15 @@ def strip(job):
     k = np.flatnonzero((cls > 0) & (cv2.boxFilter((cls == 5).astype(np.float32), -1, (101, 101)) > 0.2)); k = np.random.default_rng(0).choice(k, min(len(k), 90000), replace=False); return np.stack([t.ravel()[k] for t in terms(feats(im))], -1), cls.ravel()[k], cast(H).ravel()[k]
 
 
-def heights(photo, cls, hz, pts, box, wide=330, lap=48, jobs=max(1, (os.cpu_count() or 4) - 3), K=300):
-    """photo(X, Y) = 写真の色、cls(X, Y) = 地図の区分、hz(X, Y) = 地面、pts = 高さの分かっている点 → 座標から高さを引く関数"""
+def heights(photo, cls, hz, pts, box, wide=330, lap=48, jobs=max(1, (os.cpu_count() or 4) - 3), K=300, M=None):
+    """photo(X, Y) = 写真の色、cls(X, Y) = 地図の区分、hz(X, Y) = 地面、pts = 高さの分かっている点 → 座標から高さを引く関数（.M は、影の見分け方。狭い範囲では、街で学んだ物を M に渡す）"""
     X, Y, u0, v0 = frame(box); H, W = X.shape; im, c, g = photo(X, Y), cls(X, Y), hz(X, Y).astype(np.float32); ins = (X > box[0]) & (X < box[1]) & (Y > box[2]) & (Y < box[3]); c = np.where(ins, c, 0).astype(np.uint8); Z = np.full(g.shape, np.nan, np.float32); i, j = np.round((pts[:, :2] @ E - u0) / C).astype(int), np.round((pts[:, :2] @ F - v0) / C).astype(int); k = (i >= 0) & (j >= 0) & (i < W) & (j < H); Z[j[k], i[k]] = pts[k, 2]
     cut = []
     for a in range(0, H, wide):  # 影の向きの帯。帯どうしは影が届かない。写真の外は切り落とす
         r = np.s_[max(0, a - lap) : min(H, a + wide + lap)]; x = np.nonzero(ins[r].any(0))[0]; cut.append((a, r, np.s_[x[0] : x[-1] + 1]))
     job = lambda q, M: (im[q[1], q[2]], c[q[1], q[2]], g[q[1], q[2]], Z[q[1], q[2]], M, K); out = g.copy()
     with cf.ProcessPoolExecutor(jobs) as p:
-        M = learn(list(p.map(strip, [job(q, None) for q in cut[len(cut) // 4 : -(len(cut) // 4) or None : 2]])))
+        M = M or learn(list(p.map(strip, [job(q, None) for q in cut[len(cut) // 4 : -(len(cut) // 4) or None : 2]])))
         for (a, r, x), h in zip(cut, p.map(strip, [job(q, M) for q in cut])):  # 帯をまたぐ建物は、真ん中のある帯の答えを使う
             up = h > g[r, x] + 0.5; l, n = ni.label(up); y = np.array(ni.center_of_mass(up, l, np.arange(1, n + 1)))[:, 0] + r.start if n else np.zeros(0); keep = np.r_[False, (y >= a) & (y < a + wide)][l]; out[r, x][keep] = h[keep]
-    return lambda x, y: ni.map_coordinates(out, [(x * F[0] + y * F[1] - v0) / C, (x * E[0] + y * E[1] - u0) / C], order=0, mode="nearest")  # 座標 → 高さ
+    f = lambda x, y: ni.map_coordinates(out, [(x * F[0] + y * F[1] - v0) / C, (x * E[0] + y * E[1] - u0) / C], order=0, mode="nearest"); f.M = M; return f  # 座標 → 高さ
