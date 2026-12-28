@@ -74,7 +74,7 @@ description: "GTA RP（VCR STORY などのストリーマーサーバー）の�
 | `make_mask.py` `roofs.py` | 別の地域をやるときの、地図区分 `mapmask.js` と屋根の高さ `roofs.js` |
 | `terrain.py` | 地面の高さを、街の外（山など）まで広げる。できた地図のフォルダを場面の `map.js` が指せば、`solve_tracks.py` も同じ物を使う |
 | `blocks.py` | 建物を、壁がまっすぐな形 `blocks.js` にする。場面の中心を細かくしたいときに作り直す |
-| `flat.py` | **公開用の街**を、平面の地図と測った人の動きだけから作る（`assets/maps/flat/`。ゲームの3Dの形は使わない）。場面を足したら `map.flat.js` を置いて走らせ直す |
+| `flat.py` | **公開用の街**を、平面の地図・真上からの写真・測った人の動きから作る（`assets/maps/flat/`。ゲームの3Dの形は使わない）。場面を足したら `map.flat.js` を置いて走らせ直す。建物の高さは、部品の `shadow.py` が写真の影の長さから解く |
 | `site.mjs` | 公開する一式を、使うファイルだけたどって集める。git に入れない物が混ざっていたら止まる。`.github/workflows/pages.yml` が push のたびに走らせる |
 | `catalog.mjs` | 選ぶ画面の一覧 `catalog.json` を作る。場面を足したら走らせる |
 | `check_data.mjs` | `data.js` の点検（数字の抜け、いない人、速すぎる移動、古くなった `plan.js`）。倒れたまま滑る・高さが急に変わる所は「注意」に出す |

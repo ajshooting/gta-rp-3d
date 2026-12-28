@@ -19,7 +19,7 @@
 
 地図の換算は `scripts/minimap.py` の `AX BX AY BY`（3145×4096）。サイトの係数（0.330739 など）は3〜10mずれるので使わない。
 
-公開用の街（`flat.py`）には、もっと細かい地図を使う。[CreepPork/GTAV-Maps](https://github.com/CreepPork/GTAV-Maps) の `atlas/{段}-{列}_{行}.png`（256px。いちばん細かい段7で、1点 約1.1m）。座標との換算は `flat.py` の `KX BX KY BY`（手元の atlas と重ねて出した。ずれの中央値0.6m）。リポジトリは MIT だが、絵の権利は Rockstar Games にあるので、**画像は保存も同梱もせず、区分と輪郭だけを使う**。
+公開用の街（`flat.py`）には、もっと細かい地図を使う。[CreepPork/GTAV-Maps](https://github.com/CreepPork/GTAV-Maps) の `atlas/{段}-{列}_{行}.png`（256px。いちばん細かい段7で、1点 約1.1m）。座標との換算は `flat.py` の `KX BX KY BY`（手元の atlas と重ねて出した。ずれの中央値0.6m）。同じ所の `satellite/{段}-{列}_{行}.png` は真上からの写真で、位置も換算も同じ。建物の影が写っていて、長さから高さを計算できる（`shadow.py`。太陽は街全体で同じ、北東42°・高さ32.5°）。リポジトリは MIT だが、絵の権利は Rockstar Games にあるので、**画像は保存も同梱もせず、区分と輪郭と、影から計算した高さだけを使う**。
 
 Rockstar Games の決まり（[ファン向けの方針](https://support.rockstargames.com/articles/7bNaeoMFTV0iUDGhStTXvz/policy-on-posting-copyrighted-rockstar-games-material)）は、許可や約束ではない。非営利のファン作品には基本的に反対しないとしつつ、いつでも取り下げを求められるとしている。公開するなら、非公式・非営利と権利者を画面に書き、ゲームから取り出した3Dの形は入れない。
 

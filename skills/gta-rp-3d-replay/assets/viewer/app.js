@@ -1138,6 +1138,7 @@ function camPreset(name) { setCam(false); const [t, p] = PRESETS[name](); setFol
 function setFollow(v) { if (v) setCam(false); state.follow = !!(v && state.sel); updateSelBar(); }
 let followPrev = null;
 // ---- 視点おまかせ：plan.js の SHOTS で決めた「騒がしい場所」の人たちが、ちょうど収まるように寄る。自分で動かしたら切れる
+const WIDE = 3; // 引きの強さ。1 で、見せたい人たちが画面の高さいっぱい。まわりの街と、集まってくる人まで入る大きさにしてある
 const cam = { id: null, p: new THREE.Vector3(), d: 0 }, calm = matchMedia('(prefers-reduced-motion:reduce)');
 const shotList = () => (Array.isArray(SHOTS) ? SHOTS : SHOTS && (SHOTS[mode.tempo] || Object.values(SHOTS)[0])) || []; // 配信の窓に合わせてあるので、切り替わる早さごとに別の台本
 function setCam(v) { v = !!(v && shotList().length); if (v === !!state.cam) return; state.cam = v; cam.id = null; if (v) setFollow(false); $('t-cam').classList.toggle('on', v); $('t-cam').setAttribute('aria-pressed', v); }
@@ -1151,7 +1152,7 @@ function autoCam(dt) {
     const c = o.info, near = []; for (const q of actorObjs.values()) if (q !== o && q.info && q.info.mode !== 'gap') { const g = Math.hypot(q.info.x - c.x, q.info.y - c.y, 2 * (q.info.z - c.z)); if (g < 55) near.push([q.info, 1 - g / 75]); }
     let x = c.x * 2, y = c.y * 2, z = c.z * 2, w = 2; for (const [p, k] of near) { x += p.x * k; y += p.y * k; z += p.z * k; w += k; } x /= w; y /= w; z /= w;
     let r = c.mode === 'heli' ? 48 : c.mode === 'foot' ? 24 : 36; for (const [p] of near) r = Math.max(r, Math.min(58, Math.hypot(p.x - x, p.y - y) + 8));
-    d = r / Math.tan(camera.fov * Math.PI / 360) * 1.75 / Math.min(1, camera.aspect); to = V(x, y, z);
+    d = r / Math.tan(camera.fov * Math.PI / 360) * WIDE / Math.min(1, camera.aspect); to = V(x, y, z);
   }
   const jump = cam.id !== id || cam.p.distanceTo(to) > 140, k = jump ? 1 : 1 - Math.exp(-dt * 1.3 * Math.max(1, state.playing ? state.speed / 2 : 1));
   cam.id = id; cam.p.lerp(to, k); if (o) { cam.d += (d - cam.d) * k; from = cam.p.clone().add(V(0.36, -0.56, 0.75).sub(V(0, 0, 0)).normalize().multiplyScalar(cam.d)); } else from.add(cam.p).sub(to);
@@ -1242,7 +1243,7 @@ function select(id, fly) {
     const v = V(p.x, p.y, p.z);
     // いまの向きと距離をなるべく保ったまま、その人の正面へ移る（選ぶたびに拡大率が変わらないように）
     const r = view.getBoundingClientRect(), mid = prev || pick(ctl.rayAt(r.left + r.width / 2, r.top + r.height / 2))?.point;
-    const dist = prev ? clamp(prev.distanceTo(ctl.pos), 20, 360) : clamp(mid ? mid.distanceTo(ctl.pos) : 200, 130, 360), dir = ctl.dir(ctl.yaw, clamp(ctl.pitch, 0.3, 0.95));
+    const dist = prev ? clamp(prev.distanceTo(ctl.pos), 20, 900) : clamp(mid ? mid.distanceTo(ctl.pos) : 320, 240, 600), dir = ctl.dir(ctl.yaw, clamp(ctl.pitch, 0.3, 0.95));
     followPrev = null; flyTo(v, v.clone().addScaledVector(dir, -dist));
     setFollow(true);
   }
@@ -1853,7 +1854,7 @@ function fillPage() {
   $('cams').innerHTML = CAMERAS.map((c) => `<button type="button" data-cam="${esc(c.id)}">${esc(c.name)}</button>`).join('');
   $('legend').innerHTML = (TEAMS.map(([, name, , color]) => `<span><i style="background:${esc(color)}"></i>${esc(name)}</span>`).join(''));
   $('about-body').innerHTML = (FLAT ? `<h3>街の表示について</h3>
-<p>いま出ている街は、公開用の簡略版です。道路・海・建物の輪郭は GTA5 の平面の地図から写し、画像とゲームの3Dの形は入れていません。建物の高さは、屋上に人が立っていた所だけその高さに合わせ、ほかは仮の高さです。坂は、車や人が通った所の高さからのおおまかな形です。下の説明にある「建物の形」「地面の高さ」「床の形」は、作った人が手元で見ている版のことです。</p>
+<p>いま出ている街は、公開用の簡略版です。道路・海・建物の輪郭は GTA5 の平面の地図から写し、画像とゲームの3Dの形は入れていません。建物の高さは、屋上に人が立っていた所はその高さに合わせ、ほかは真上から見た写真の影の長さから計算したおおよそです。坂は、車や人が通った所の高さからのおおまかな形です。下の説明にある「建物の形」「地面の高さ」「床の形」は、作った人が手元で見ている版のことです。</p>
 <p>非公式のファン作品で、お金は稼いでいません。Grand Theft Auto V の権利は Rockstar Games に、各配信の権利は配信者にあります。</p>
 ` : '') + ABOUT;
 }

@@ -1,19 +1,19 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "scipy>=1.11", "shapely>=2"]
+# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "scipy>=1.11", "shapely>=2", "scikit-image>=0.24"]
 # ///
-"""公開用の街を、平面の地図と、測った人の動きだけから作る（ゲームの3Dの形は使わない）。出力は assets/maps/flat/ で、git に入れる。
+"""公開用の街を、平面の地図・真上からの写真・測った人の動きから作る（ゲームの3Dの形は使わない）。出力は assets/maps/flat/ で、git に入れる。
 
   uv run flat.py <リポジトリ> [--preview 絵の置き場所]
 
-- 道路・海・建物の輪郭：平面の地図の画像から。画像はネットから読んで、その場で区分に直す（保存しない。約6MB、1分ほど）
+- 道路・海・建物の輪郭：平面の地図の画像から。画像はネットから読んで、その場で区分に直す（保存しない。写真と合わせて約15MB、全部で2分ほど）
 - 坂：全部の場面で、車と人が通った所の高さをなめらかにつなぐ
-- 建物の高さ：屋上に人が立っていた所は、その人の高さ。ほかは仮の高さで、ヘリが上を通っていれば、それより低くする
+- 建物の高さ：真上から見た写真の、影の長さから（shadow.py）。屋上に人が立っていた所は、その人の高さ。ヘリが上を通っていれば、それより低くする
 - 地下（HOLE のある場面）：人が通った所のまわりだけを床にする
 
 場面を足したら、場面のフォルダに map.flat.js を置いて、もう一度走らせる。
 """
-import argparse, base64, collections, concurrent.futures as cf, json, math, re, subprocess, time, urllib.request, zlib
+import argparse, base64, collections, concurrent.futures as cf, heapq, json, math, re, subprocess, time, urllib.request, zlib
 from pathlib import Path
 
 import cv2, numpy as np
@@ -21,9 +21,9 @@ from scipy import ndimage as ni, sparse as sp
 from scipy.sparse.linalg import spsolve
 from scipy.spatial import cKDTree
 
-import blocks, floor
+import blocks, floor, shadow
 
-URL = "https://raw.githubusercontent.com/CreepPork/GTAV-Maps/master/atlas/{}-{}_{}.png"  # 地図の絵の権利は Rockstar Games
+URL = "https://raw.githubusercontent.com/CreepPork/GTAV-Maps/master/{}/{}-{}_{}.png"  # 地図の絵の権利は Rockstar Games
 KX, BX, KY, BY = 0.885285, 5042.552, -0.884188, 7415.921  # 座標 → いちばん細かい段（7）の画素。手元の atlas.webp と重ねて出した（ずれの中央値 0.6m）
 MASKS = {"city": (-2900, 1498, -3498, 600), "north": (-2900, 1912, -3504, 2808), "island": (-3500, 2998, -3506, 7000)}  # 6m の区分。範囲は map.js で使う物と同じ
 CITY = (-2300, 1504, -3504, 600)  # 2m の区分と、建物を作る範囲
@@ -46,17 +46,23 @@ def tile(q):
     return cv2.imdecode(np.frombuffer(r, np.uint8), cv2.IMREAD_COLOR)
 
 
+def sheet(area, z, style="atlas"):
+    """範囲にかかるタイルを1枚につなぐ → (絵, 座標を絵の点に直す関数2つ, タイルの数)"""
+    x0, x1, y0, y1 = area; s = 2 ** (7 - z); px, py = lambda x: (KX * x + BX) / s, lambda y: (KY * y + BY) / s
+    a, b, c, d = int(px(x0)) // 256, int(px(x1)) // 256, int(py(y1)) // 256, int(py(y0)) // 256; I = np.zeros(((d - c + 1) * 256, (b - a + 1) * 256, 3), np.uint8); Q = [(style, z, i, j) for j in range(c, d + 1) for i in range(a, b + 1)]
+    with cf.ThreadPoolExecutor(8) as p:
+        for (*_, i, j), t in zip(Q, p.map(tile, Q)): I[(j - c) * 256 : (j - c) * 256 + t.shape[0], (i - a) * 256 : (i - a) * 256 + t.shape[1]] = t
+    return I, lambda x: px(x) - a * 256 - 0.5, lambda y: py(y) - c * 256 - 0.5, len(Q)
+
+
 def picture(area, z, cell, q=2):
     """範囲の絵を、1マス q×q 点で読む"""
-    x0, x1, y0, y1 = area; s = 2 ** (7 - z); W, H = round((x1 - x0) / cell), round((y1 - y0) / cell); px, py = lambda x: (KX * x + BX) / s, lambda y: (KY * y + BY) / s
-    a, b, c, d = int(px(x0)) // 256, int(px(x1)) // 256, int(py(y1)) // 256, int(py(y0)) // 256; I = np.zeros(((d - c + 1) * 256, (b - a + 1) * 256, 3), np.uint8); Q = [(z, i, j) for j in range(c, d + 1) for i in range(a, b + 1)]
-    with cf.ThreadPoolExecutor(8) as p:
-        for (_, i, j), t in zip(Q, p.map(tile, Q)): I[(j - c) * 256 : (j - c) * 256 + t.shape[0], (i - a) * 256 : (i - a) * 256 + t.shape[1]] = t
+    x0, x1, y0, y1 = area; W, H = round((x1 - x0) / cell), round((y1 - y0) / cell); I, px, py, n0 = sheet(area, z)
     # 地名の文字（濃い灰色の細い線）と白いふちを消して、まわりの色で埋める
     f = I.astype(np.int16); dark = ((f.max(-1) - f.min(-1) < 16) & (f.mean(-1) < 172)).astype(np.uint8); thin = dark & (1 - cv2.dilate(cv2.erode(dark, np.ones((5, 5), np.uint8)), np.ones((9, 9), np.uint8)))
     n, L, st, _ = cv2.connectedComponentsWithStats(thin, connectivity=8); keep = np.r_[False, st[1:, 4] >= 6]; I = cv2.inpaint(I, cv2.dilate(keep[L].astype(np.uint8), np.ones((9, 9), np.uint8)), 5, cv2.INPAINT_TELEA)
-    X, Y = px(x0 + (np.arange(W * q) + 0.5) * cell / q) - a * 256 - 0.5, py(y1 - (np.arange(H * q) + 0.5) * cell / q) - c * 256 - 0.5
-    return np.vstack([cv2.remap(I, np.tile(X.astype(np.float32), (len(y), 1)), np.tile(y.astype(np.float32)[:, None], (1, W * q)), cv2.INTER_AREA if cell / q * KX / s > 1 else cv2.INTER_LINEAR) for y in np.array_split(Y, 8)]), W, H, len(Q)
+    X, Y = px(x0 + (np.arange(W * q) + 0.5) * cell / q), py(y1 - (np.arange(H * q) + 0.5) * cell / q)
+    return np.vstack([cv2.remap(I, np.tile(X.astype(np.float32), (len(y), 1)), np.tile(y.astype(np.float32)[:, None], (1, W * q)), cv2.INTER_AREA if X[1] - X[0] > 1 else cv2.INTER_LINEAR) for y in np.array_split(Y, 8)]), W, H, n0
 
 
 def classes(p, W, H, cell, q=2):
@@ -121,43 +127,45 @@ def tops(S, hz):
     return np.vstack(F), np.vstack(A)
 
 
-def city(M, hz, F, A, c=2):
-    """建物の輪郭（2m のマス）→ 柱の一覧"""
-    x0, x1, y0, y1 = CITY; B = cv2.morphologyEx((M == 5).astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)); disc = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1,) * 2)
+def level(Z, L):
+    """建物 L（番号）の中で、高さの近いとなりどうし（1.2m 以内）と、小さな切れはし（56㎡ 未満）をまとめる → (面の番号, 面ごとの高さ)"""
+    q = np.where(L > 0, np.round(Z * 5).astype(int), -(10**6)); H, W = L.shape; B = np.zeros((2 * H - 1, 2 * W - 1), np.uint8); B[::2, ::2] = L > 0; B[1::2, ::2] = (q[1:] == q[:-1]) & (L[1:] > 0) & (L[:-1] > 0); B[::2, 1::2] = (q[:, 1:] == q[:, :-1]) & (L[:, 1:] > 0) & (L[:, :-1] > 0)
+    R = cv2.connectedComponents(B, connectivity=4)[1][::2, ::2]; n = R.max() + 1; size = np.bincount(R.ravel(), minlength=n).astype(float); z = np.bincount(R.ravel(), np.where(L > 0, Z, 0).ravel(), n) / size
+    k = np.concatenate([np.stack([R[p], R[r]], -1)[(R[p] != R[r]) & (R[p] > 0) & (R[r] > 0)] for p, r in ((np.s_[:, 1:], np.s_[:, :-1]), (np.s_[1:], np.s_[:-1]))]); k, m = np.unique(np.sort(k, 1), axis=0, return_counts=True); near = collections.defaultdict(collections.Counter)
+    for (i, j), e in zip(k.tolist(), m.tolist()): near[i][j] += e; near[j][i] += e
+    to = np.arange(n); heap = [(size[i], i) for i in range(1, n)]; heapq.heapify(heap)  # 小さい面から、いちばん高さの近いとなりへ
+    while heap:
+        e, i = heapq.heappop(heap)
+        if to[i] != i or e != size[i] or not near[i]: continue
+        j = min(near[i], key=lambda v: (round(abs(z[v] - z[i])), -near[i][v]))
+        if size[i] >= 14 and abs(z[j] - z[i]) > 1.2: continue
+        if size[i] >= 14 or size[j] < 14: z[j] = (z[j] * size[j] + z[i] * size[i]) / (size[i] + size[j])
+        size[j] += size[i]; to[i] = j; heapq.heappush(heap, (size[j], j))
+        for v, e in near.pop(i).items():
+            near[v].pop(i)
+            if v != j: near[v][j] += e; near[j][v] += e
+    while (to != to[to]).any(): to = to[to]
+    return to[R], z
+
+
+def city(M, hz, F, A, sun, c=2):
+    """建物の輪郭（2m のマス）と、影から解いた高さ → 柱の一覧"""
+    x0, x1, y0, y1 = CITY; X, Y = np.meshgrid(x0 + (np.arange(M.shape[1]) + 0.5) * c, y1 - (np.arange(M.shape[0]) + 0.5) * c); g = hz(X, Y); Z = sun(X, Y); disc = lambda r: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1,) * 2); two = lambda B: cv2.morphologyEx(B.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8))
+    B = two(M == 5); Z = np.maximum(Z, g + 6)  # 輪郭は地図だけから（影だけから立てた建物は、4分の1しか当たらなかった）。影が見えない小さな建物は、6m にしておく
     N = np.zeros_like(B); i, j = ((F[:, 0] - x0) / c).astype(int), ((y1 - F[:, 1]) / c).astype(int); ok = (i >= 0) & (j >= 0) & (i < B.shape[1]) & (j < B.shape[0]); N[j[ok], i[ok]] = 1  # 屋上の人が輪郭の少し外にいたら、足もとまで建物を広げる
-    B |= cv2.dilate(N, disc(1)) | (cv2.morphologyEx(B | cv2.dilate(N, disc(1)), cv2.MORPH_CLOSE, disc(4)) & cv2.dilate(N, disc(4)) & (M != 4)); n, L, st, _ = cv2.connectedComponentsWithStats(B, connectivity=4); P, seen, real = [], 0, 0
-    big = cv2.dilate(L.astype(np.float32), np.ones((3, 3), np.uint8)).astype(int); own = lambda p: np.where((v := grid(L, c, x0, y1, p[:, 0], p[:, 1])) > 0, v, grid(big, c, x0, y1, p[:, 0], p[:, 1]))
-    at = collections.defaultdict(list); [at[k].append(q) for k, q in zip(own(F).tolist(), F) if k]; over = collections.defaultdict(lambda: 1e9)
-    for k, q in zip(grid(L, c, x0, y1, A[:, 0], A[:, 1]).tolist(), A):
-        if k: over[k] = min(over[k], q[2])
-    leaf = cv2.boxFilter((M == 3).astype(np.float32), -1, (41, 41)) / np.maximum(1e-3, 1 - cv2.boxFilter((M == 5).astype(np.float32), -1, (41, 41))); hsh = lambda a, b: (math.sin(a * 127.1 + b * 311.7) * 43758.5453) % 1
-    for i in range(1, n):
-        x, y, w, h, s = st[i]
-        if s < 14: continue
-        m = L[y : y + h, x : x + w] == i; jj, ii = np.nonzero(m); X, Y = x0 + (x + ii + 0.5) * c, y1 - (y + jj + 0.5) * c; cx, cy = X.mean(), Y.mean(); g = hz(X, Y); r = hsh(round(cx), round(cy))
-        # 仮の高さ：中心街だけ高く、丘の家・東と南の工業地帯・港は低く。小さい建物が細い塔にならないようにもする
-        if math.hypot(cx + 75, cy + 818) < 70: ht = 245
-        elif leaf[jj + y, ii + x].mean() > 0.4: ht = 5 + 6 * r
-        elif cy < -1250 and cx > -900: ht = 5 + 8 * r
-        elif cx > 620: ht = 6 + 10 * r
-        elif -400 < cx < 330 and -1060 < cy < -450: ht = 30 + 150 * r * r
-        elif -400 < cx and cy > -300: ht = 8 + 22 * r * r
-        elif cx > -1000: ht = 10 + 42 * r**1.5
-        else: ht = 7 + 26 * r * r
-        z = float(np.median(g)) + min(ht, 1.8 * math.sqrt(s) * c); z = max(float(g.max()) + 3, min(z, over[i] - 2)); T = np.full(len(X), z)
-        if at[i]:  # 人が立っていた所のまわりは、その高さ。建物のほかの所は、近くの人の高さにそろえる
-            q = np.array(at[i]); real += 1; t = cKDTree(q[:, :2]); near = t.query_ball_point(np.c_[X, Y], 9); d, k = t.query(np.c_[X, Y]); T = np.array([q[v, 2].max() if v else q[e, 2] if u < 45 else z for v, u, e in zip(near, d, k)])
-            u = np.unique(np.round(T, 1)); cut = np.r_[0, np.cumsum(np.diff(u) > 1.0)]; T = np.array([u[cut == e].max() for e in range(cut[-1] + 1)])[cut[np.searchsorted(u, np.round(T, 1))]]
-        Zm = np.full((h, w), -1e3); Zm[jj, ii] = T; reg = np.zeros((h, w), int); c0 = 0
-        for v in np.unique(T): a, k = ni.label(Zm == v); reg = np.where(a > 0, a + c0, reg); c0 += k
-        if c0 > 1:  # 小さな切れはしは、となりに入れる
-            sz = np.bincount(reg.ravel()); ok = (sz >= 14)[reg] & m
-            if ok.any(): _, (a, b) = ni.distance_transform_edt(~ok, return_indices=True); reg = np.where(m, reg[a, b], 0); Zm = np.where(m, Zm[a, b], -1e3)
-        for v in np.unique(reg[m]):
-            k = reg == v; v = float(Zm[k][0]); k = k | (ni.binary_dilation(k) & (Zm > v))
-            for R in blocks.outline(k, 1.2): P.append((0, i, v, (0, 0), 0, 0, None, [np.c_[x0 + (x + o[:, 0]) * c, y1 - (y + o[:, 1]) * c] for o in R]))
-        seen += 1
-    print("建物", seen, "うち人の高さに合わせた物", real); return [(a, i, z, g, q[7][0][:, 0].mean(), q[7][0][:, 1].mean(), b, r) for q in P for a, i, z, g, _, _, b, r in [q]]
+    B |= cv2.dilate(N, disc(1)) | (cv2.morphologyEx(B | cv2.dilate(N, disc(1)), cv2.MORPH_CLOSE, disc(4)) & cv2.dilate(N, disc(4)) & (M != 4)); L, n = ni.label(B)
+    R, z = level(Z, L); Z = z[R]; low = np.full(len(z), 1e9); np.minimum.at(low, grid(R, c, x0, y1, A[:, 0], A[:, 1]), A[:, 2] - 0.5); low[0] = 1e9; Z = np.minimum(Z, np.maximum(low[R], g + 3))  # ヘリが上を通っていたら、それより低い
+    t = cKDTree(F[ok][:, :2]); jj, ii = np.nonzero(cv2.dilate(N, disc(4)) & B); real = np.zeros(B.shape, bool)  # 人が立っていた所のまわり 9m は、その高さ
+    for y, x, v in zip(jj, ii, t.query_ball_point(np.c_[X[jj, ii], Y[jj, ii]], 9)):
+        if v: Z[y, x] = F[ok][v, 2].max(); real[y, x] = True
+    R, z = level(Z, L); P = []; at = ni.find_objects(R)
+    for k, s in enumerate(at, 1):
+        if s is None: continue
+        s = tuple(np.s_[max(0, e.start - 1) : e.stop + 1] for e in s); m = R[s] == k
+        if m.sum() < 14: continue
+        zs = np.where(R[s] > 0, z[R[s]], -1e3); top = max(z[k], float(g[s][m].max()) + 3); m |= ni.binary_dilation(m) & (zs > z[k]); y, x = s[0].start, s[1].start  # 高いとなりの下へ1マス広げて、すき間を作らない
+        for o in blocks.outline(m, 1.2): P.append((0, int(np.bincount(L[s][R[s] == k]).argmax()), top, (0, 0), 0, 0, None, [np.c_[x0 + (x + q[:, 0]) * c, y1 - (y + q[:, 1]) * c] for q in o]))
+    print("建物", n, "面", len(P), "うち人の高さを使った建物", len(np.unique(L[real]))); return [(a, i, z, g, q[7][0][:, 0].mean(), q[7][0][:, 1].mean(), b, r) for q in P for a, i, z, g, _, _, b, r in [q]]
 
 
 def check(P, S, hz):
@@ -196,7 +204,8 @@ def main():
         i, j, w, h = (u0 - x0) // 6, (y1 - v1) // 6, (u1 - u0) // 6, (v1 - v0) // 6; m = I[j : j + h, i : i + w].copy(); f = OUT / f"mask-{k}.js"; w, h = m.shape[::-1]; f.write_text(HEAD + f'// 0=海 1=砂浜 2=地面 3=緑地 4=道路 5=建物（6mメッシュ）\nexport const MASK = {{ W: {w}, H: {h}, C: 6, X0: {x0 + i * 6}, Y1: {y1 - j * 6}, b64: "{pack(m)}" }};\n'); print(f.name, w, h, f.stat().st_size // 1024, "KB")
     p, W, H, n = picture(CITY, 7, 2); D = classes(p, W, H, 2); f = OUT / "detail.js"; f.write_text(HEAD + f'// 街の細かい区分（2mメッシュ）。色を塗るのにだけ使う\nexport const DETAIL = {{ W: {W}, H: {H}, C: 2, X0: {CITY[0]}, Y1: {CITY[3]}, b64: "{pack(D)}" }};\n'); print(f.name, W, H, "タイル", n, f.stat().st_size // 1024, "KB")
     h, c, gx, gy = ground(S, I, D); d = np.round((h + 20) * 2).astype(int); f = OUT / "ground.js"; f.write_text("// 公開用の簡略版（flat.py が作る）。車と人が通った所の高さから作った、おおまかな地面。(高さ+20)×2 を、左のマスとの差で並べた物\n" + f'export const TERRAIN = {{ W: {h.shape[1]}, H: {h.shape[0]}, C: {c}, X0: {gx + c / 2:g}, Y1: {gy - c / 2:g}, b64: "{pack(np.diff(d, axis=1, prepend=0).astype("<i2"))}" }};\n'); print(f.name, f.stat().st_size // 1024, "KB")
-    hz = lambda x, y: ni.map_coordinates(h, [(gy - np.asarray(y)) / c - 0.5, (np.asarray(x) - gx) / c - 0.5], order=1, mode="nearest"); P = city(D, hz, *tops(S, hz)); f = OUT / "blocks.js"; blocks.save(P, 0, f, []); f.write_text(HEAD + "// 建物の輪郭と高さ。長さは10cm単位、点は原点 (X0, Y1) からの差。高さは、屋上に人が立っていた所のほかは仮\n" + f.read_text().split("\n", 3)[3])
+    hz = lambda x, y: ni.map_coordinates(h, [(gy - np.asarray(y)) / c - 0.5, (np.asarray(x) - gx) / c - 0.5], order=1, mode="nearest"); F, A = tops(S, hz); I2, px, py, n = sheet(CITY, 7, "satellite"); look = lambda I, u, v, how: cv2.remap(I, u.astype(np.float32), v.astype(np.float32), how)
+    t = time.time(); sun = shadow.heights(lambda x, y: look(I2, px(x), py(y), cv2.INTER_LINEAR), lambda x, y: look(D, (x - CITY[0]) / 2 - 0.5, (CITY[3] - y) / 2 - 0.5, cv2.INTER_NEAREST), hz, F, CITY); print("影から高さ", "タイル", n, "%.0f秒" % (time.time() - t)); P = city(D, hz, F, A, sun); f = OUT / "blocks.js"; blocks.save(P, 0, f, []); f.write_text(HEAD + "// 建物の輪郭と高さ。長さは10cm単位、点は原点 (X0, Y1) からの差。高さは、写真の影の長さと、屋上に人が立っていた所から\n" + f.read_text().split("\n", 3)[3])
     check(P, S, hz)
     for s in S:
         if s["hole"]: under(s, R, OUT)
