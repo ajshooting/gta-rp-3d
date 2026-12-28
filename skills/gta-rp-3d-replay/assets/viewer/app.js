@@ -507,6 +507,19 @@ function buildProps(parent) {
         if (i < 6) { s.visible = u >= 0 && u < 2.6; s.position.set(rnd(i, 1) * R * 1.4, R * (0.3 + rnd(i, 2) + u * 0.35), rnd(i, 3) * R * 1.4); s.scale.setScalar(R * Math.min(1.6, 0.5 + u * 2)); s.material.opacity = clamp((2.6 - u) / 1.4, 0, 0.95); return; }
         const life = 9, w = ((u - (i - 6) * 0.9) % life + life) % life; s.visible = u > (i - 6) * 0.9 && u < p.to - p.from; s.position.set(rnd(i, 1) * R + w * 0.9, w * 2.1, rnd(i, 3) * R); s.scale.setScalar(R * (0.9 + w * 0.22)); s.material.opacity = 0.95 * clamp(w, 0, 1) * (1 - w / life) * clamp((p.to - t) / 8, 0, 1); }); });
       return g; },
+    ship: (p) => { // 停泊している貨物船。hull = 甲板のふちの点、deck = 甲板の高さ、bow = 船首の一段高い所 {x, z}、stacks = コンテナの山 {x, y, dy, z, n: [段の数, …]}（x は西の端。n は北から1列ずつ）、blocks = 箱 [x0, x1, y0, y1, z0, z1, 色, 透け]、ramps = 渡り板 [x, 岸の y, 岸の z, 船の y, 船の z, 幅]。長さはすべて地図の座標
+      const g = new THREE.Group(), box = (x0, x1, y0, y1, z0, z1, c, o) => { const b = B(x1 - x0, z1 - z0, y1 - y0, c, o); b.position.set((x0 + x1) / 2 - p.x, (z0 + z1) / 2, -((y0 + y1) / 2 - p.y)); g.add(b); return b; };
+      const slab = (pts, z0, z1, c) => { const m = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x - p.x, y - p.y))), { depth: z1 - z0, bevelEnabled: false }).rotateX(-Math.PI / 2), M(c)); m.position.y = z0; g.add(m); };
+      slab(p.hull, -2, 2.2, 0x5a2622); slab(p.hull, 2.2, p.deck - 0.1, 0x2b3036); slab(p.hull, p.deck - 0.1, p.deck, 0x6d3f36);
+      if (p.bow) slab([[p.bow.x, p.hull.reduce((a, q) => Math.max(a, q[0] <= p.bow.x + 6 ? q[1] : -1e9), -1e9)], ...p.hull.filter((q) => q[0] > p.bow.x + 6), [p.bow.x, p.hull.reduce((a, q) => Math.min(a, q[0] <= p.bow.x + 6 ? q[1] : 1e9), 1e9)]], p.deck, p.bow.z, 0x3a3f45);
+      const C = [0x7d3a2b, 0x3c5a4a, 0x35506b, 0x8a5a33, 0x6b6f73, 0x5f2f2c]; let k = 0;
+      for (const s of p.stacks || []) s.n.forEach((n, i) => { for (let j = 0; j < n; j++) box(s.x, s.x + 12.2, s.y - (i + 1) * s.dy + 0.08, s.y - i * s.dy - 0.08, s.z + j * 2.8, s.z + j * 2.8 + 2.74, C[(k += 1 + ((i * 7 + j * 5) % 3)) % C.length]); });
+      for (const [x0, x1, y0, y1, z0, z1, c, o] of p.blocks || []) box(x0, x1, y0, y1, z0, z1, c, o ? { transparent: true, opacity: o, depthWrite: false } : undefined);
+      for (const [x, ya, za, yb, zb, w] of p.ramps || []) { const l = Math.hypot(yb - ya, zb - za), b = B(w, 0.25, l, 0xb9b3a4); b.position.set(x - p.x, (za + zb) / 2, -((ya + yb) / 2 - p.y)); b.rotation.x = Math.atan2(zb - za, yb - ya); g.add(b); }
+      return g; },
+    tank: (p) => { // 円い貯蔵タンク（r = 半径、h = 地面から天板まで。まわりに歩ける足場と手すりが付く）
+      const g = new THREE.Group(), add = (geo, c, y) => { const m = new THREE.Mesh(geo, M(c, { side: THREE.DoubleSide })); m.position.y = y; g.add(m); }, tube = (r, y, w) => add(new THREE.TorusGeometry(r, w, 6, 48).rotateX(Math.PI / 2), 0xc98f35, y);
+      add(new THREE.CylinderGeometry(p.r, p.r, p.h, 48), p.color || 0x2f5a45, p.h / 2); add(new THREE.CylinderGeometry(p.r - 0.4, p.r - 0.4, 0.1, 48), 0xb39a78, p.h + 0.05); add(new THREE.RingGeometry(p.r, p.r + 1.6, 48).rotateX(-Math.PI / 2), 0x8c8474, p.h); tube(p.r + 1.6, p.h + 1, 0.07); tube(p.r + 1.6, p.h + 0.5, 0.05); return g; },
     lift: () => { const g = new THREE.Group(), a = B(5, 0.8, 2, 0xd9a21b), b = B(4, 0.5, 1.8, 0xd9a21b); a.position.y = 0.7; b.position.y = 3.2; g.add(a, b); for (const r of [-0.6, 0.6]) { const s = B(0.25, 3, 0.25, 0x333333); s.position.y = 2; s.rotation.z = r; g.add(s); } return g; },
   };
   for (const p of PROPS) {
