@@ -4,6 +4,7 @@
 # ///
 """auto.py で切り出したコマと測った点を、時刻で引いて見る（spec.py と data.js を手で書くときの道具）。時刻はどれも本当の時刻 h:mm:ss
 
+  uv run look.py line   <場面> <id>… [--every 2 --cols 13 --width 196]          1人の最初から最後までを、10秒おきの1枚の絵にする。測る前に全員ぶん読むと、だれがいつどこで何をしていたかが分かる
   uv run look.py pair   <場面> <開始> <終了> <id>… [--every 1] [--zoom 1]      何人かの画面を、同じ時刻でそろえて並べる（だれがだれを運んだか、同じ車か）
   uv run look.py crop   <場面> <開始> <終了> <id> --box 0.75 0.7 1 1 [--zoom 2] 1人の画面の一部だけを、時刻順に並べる（高度計の数字、札の名前。割合で x0 y0 x1 y1）
   uv run look.py points <場面> <開始> <終了> <id>…                             5秒ごとの測定点。F徒歩 C車 H空、「?」は一致度0.6未満、「!」は0.5未満（使われない）
@@ -58,6 +59,15 @@ def sheet(B, c, a, box, name):
         W = W or max(1, 1960 // L[0].shape[1]); L += [np.zeros_like(L[0])] * (-len(L) % W); rows.append([np.hstack(L[i:i + W]) for i in range(0, len(L), W)])
     w = max(r.shape[1] for R in rows for r in R); out = B / f"cap/{name}.jpg"  # 折り返しても、同じ時刻の人が上下に並ぶ順にする
     cv2.imwrite(str(out), np.vstack([np.pad(r, ((0, 0), (0, w - r.shape[1]), (0, 0))) for R in zip(*rows) for r in R]), [1, 85]); print(out)
+
+
+def line(B, c, a):
+    import cv2, numpy as np
+    for k in a.id:
+        at = frames(B, c, k); L = []
+        for t in np.arange(c["start"], c["end"] + 1, 5 * a.every):
+            v, u = at(t, 1); v = cv2.resize(v, (a.width, v.shape[0] * a.width // v.shape[1]), interpolation=cv2.INTER_AREA); cv2.rectangle(v, (0, 0), (36, 11), (0, 0, 0), -1); cv2.putText(v, hms(u)[-5:], (1, 9), 0, 0.33, (255, 255, 255), 1, cv2.LINE_AA); L.append(v)
+        L += [np.zeros_like(L[0])] * (-len(L) % a.cols); out = B / f"cap/line-{k}.jpg"; cv2.imwrite(str(out), np.vstack([np.hstack(L[i:i + a.cols]) for i in range(0, len(L), a.cols)]), [1, 82]); print(out)
 
 
 def points(B, c, a):
@@ -254,9 +264,10 @@ def pace(B, c, a):
 
 if __name__ == "__main__":  # trace の子プロセスが、ここを動かさないように
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = p.add_subparsers(dest="do", required=True)
-    for n in ("pair", "crop", "points", "fix", "clock", "redo", "redone", "holes", "gauge", "bells", "see", "pace", "trace"):
+    for n in ("line", "pair", "crop", "points", "fix", "clock", "redo", "redone", "holes", "gauge", "bells", "see", "pace", "trace"):
         q = s.add_parser(n); q.add_argument("scene")
         if n in ("pair", "crop", "points", "redo", "see"): q.add_argument("start"); q.add_argument("end"); q.add_argument("id", nargs="+")
+        if n == "line": q.add_argument("id", nargs="+"); q.add_argument("--every", type=int, default=2); q.add_argument("--cols", type=int, default=13); q.add_argument("--width", type=int, default=196)
         if n in ("pair", "crop"): q.add_argument("--every", type=int, default=1); q.add_argument("--zoom", type=float, default=1)
         if n == "crop": q.add_argument("--box", type=float, nargs=4, required=True)
         if n == "redo": q.add_argument("--box", type=float, nargs=4, required=True); q.add_argument("--cams", default="FHC"); q.add_argument("--vmax", type=float); q.add_argument("--hide", type=float, nargs="+"); q.add_argument("--min", type=float, default=0.55)
@@ -268,4 +279,4 @@ if __name__ == "__main__":  # trace の子プロセスが、ここを動かさ�
         if n == "holes": q.add_argument("--gap", type=float, default=20)
         if n == "clock": q.add_argument("--also", nargs=4, action="append", default=[])
     a = p.parse_args(); B = Path(a.scene) / "build"; c = J(B / "auto.json")
-    {"pair": lambda: sheet(B, c, a, (0, 0, 1, 1), "pair"), "crop": lambda: sheet(B, c, a, a.box, "crop"), "points": lambda: points(B, c, a), "fix": lambda: fix(B, c, a), "clock": lambda: clock(B, c, a), "redo": lambda: redo(B, c, a), "holes": lambda: holes(B, c, a), "gauge": lambda: gauge(B, c, a), "bells": lambda: bells(B, c, a), "see": lambda: see(B, c, a), "trace": lambda: trace(B, c, a), "pace": lambda: pace(B, c, a), "redone": lambda: [print(f.name[:-10], swap(B, f.name[:-10])) for f in sorted((B / "auto").glob("*.redo.json"))]}[a.do]()
+    {"line": lambda: line(B, c, a), "pair": lambda: sheet(B, c, a, (0, 0, 1, 1), "pair"), "crop": lambda: sheet(B, c, a, a.box, "crop"), "points": lambda: points(B, c, a), "fix": lambda: fix(B, c, a), "clock": lambda: clock(B, c, a), "redo": lambda: redo(B, c, a), "holes": lambda: holes(B, c, a), "gauge": lambda: gauge(B, c, a), "bells": lambda: bells(B, c, a), "see": lambda: see(B, c, a), "trace": lambda: trace(B, c, a), "pace": lambda: pace(B, c, a), "redone": lambda: [print(f.name[:-10], swap(B, f.name[:-10])) for f in sorted((B / "auto").glob("*.redo.json"))]}[a.do]()

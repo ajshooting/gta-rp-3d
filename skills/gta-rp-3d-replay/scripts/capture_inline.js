@@ -9,13 +9,15 @@ window.G=(()=>{const wait=ms=>new Promise(r=>setTimeout(r,ms)),J={};
 const ad=()=>!!document.querySelector('#movie_player.ad-showing');
 // need = 切り出す最初の時刻。それより短い動画は広告なので使わない（広告は飛ばさず、終わるのを待つ）
 const vid=(need=20)=>[...document.querySelectorAll('video')].filter(q=>q.duration>need).sort((p,q)=>q.videoWidth-p.videoWidth)[0];
-const seek=(v,t)=>new Promise(r=>{let d=0;const f=()=>{if(d)return;d=1;v.removeEventListener('seeked',f);r()};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(f,9000)});
+// 飛び先が動画の区切り（10秒ごとなど）とぴったり同じだと、読み込んだ範囲がその直後から始まり、いつまでも終わらない（Twitch）。そのときは範囲の頭へ少しずらす
+const nudge=(v,t)=>{for(let i=0;v.seeking&&i<v.buffered.length;i++){const b=v.buffered.start(i);if(b>t&&b<t+1){v.currentTime=b+.05;return}}};
+const seek=(v,t)=>new Promise(r=>{let d=0;const n=setInterval(()=>nudge(v,t),700),f=()=>{if(d)return;d=1;clearInterval(n);v.removeEventListener('seeked',f);r()};v.addEventListener('seeked',f);v.currentTime=t;setTimeout(f,9000)});
 const T=(a,b,s)=>{const o=[];for(let t=a;t<=b+1e-6;t+=s)o.push(t);return o};
 const hms=t=>Math.floor(t/3600)+':'+String(Math.floor(t%3600/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
 const tiny=Object.assign(document.createElement('canvas'),{width:16,height:9}).getContext('2d',{willReadFrequently:true});
 const mini=v=>{tiny.drawImage(v,0,0,16,9);return tiny.getImageData(0,0,16,9).data},dark=v=>mini(v).every((q,i)=>i%4===3||q<6);
 async function run(name,o){const st=J[name]={name,done:0,n:o.times.length,blank:[],fin:false,same:0,S:{}},need=Math.max(20,o.j0+o.times.find(t=>t!=null));
- let v,ok=0;for(let i=0;i<240;i++){const m=document.querySelector('#movie_player');try{m?.mute();m?.setPlaybackQualityRange('hd1080','hd1080')}catch{}v=vid(need);if(v&&!ad()&&v.videoHeight>=(o.minh||700)){v.muted=true;if(v.readyState>=2){ok=v.videoHeight===ok[0]?[ok[0],ok[1]+1]:[v.videoHeight,0];if(ok[1]>5){v.pause();break}}v.play().catch(()=>{})}await wait(500)} // 画質が落ち着くまで3秒待つ。切りかえの途中で止めると、Twitch は飛べる範囲が縮んだままになる
+ let v,ok=0;for(let i=0;i<600;i++){const m=document.querySelector('#movie_player');try{m?.mute();if(!v&&i%6===5)m?.playVideo?.();m?.setPlaybackQualityRange('hd1080','hd1080')}catch{}v=vid(need);if(v&&!ad()&&v.videoHeight>=(o.minh||700)){v.muted=true;if(v.readyState>=2){ok=v.videoHeight===ok[0]?[ok[0],ok[1]+1]:[v.videoHeight,0];if(ok[1]>5){v.pause();break}}v.play().catch(()=>{})}await wait(500)} // 画質が落ち着くまで3秒待つ。切りかえの途中で止めると、Twitch は飛べる範囲が縮んだままになる。長い広告があるので5分まで待つ。自動で再生されないページは playVideo で始める
  if(!v||ad()){st.err='no video';st.fin=true;return}
  let vw=v.videoWidth,vh=v.videoHeight;st.vid=vw+'x'+vh;
  for(const k in o.sheets){const q={...o.sheets[k]},f=q.crop[0][1]||q.crop,h=Math.round(q.w*f[3]*vh/(f[2]*vw)),c=document.createElement('canvas');while(h*Math.ceil(o.times.length/q.cols)>16000)q.cols++;c.width=q.w*q.cols;c.height=h*Math.ceil(o.times.length/q.cols);const g=c.getContext('2d');g.imageSmoothingQuality='high';st.S[k]={c,g,w:q.w,h,cols:q.cols,crop:q.crop,lab:q.lab}}

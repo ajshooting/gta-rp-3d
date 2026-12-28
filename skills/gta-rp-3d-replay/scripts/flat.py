@@ -82,7 +82,17 @@ def scenes(R):
     for s in S:
         d = Path(s["dir"]); m = re.search(r"X0: m\.X0 \+ (-?[\d.]+), Y1: m\.Y1 - (-?[\d.]+)", (d / "map.flat.js").read_text()); s["dx"], s["dy"] = (float(m[1]), -float(m[2])) if m else (0, 0)  # 場面の座標のずれを、地図に合わせて戻す
         s["keys"] = [[(t, k, x - s["dx"], y - s["dy"], z) for t, k, x, y, z in a] for a in s["keys"]]; f = d / "decks.js"; s["decks"] = json.loads(re.search(r"DECKS = (\[.*\]);", re.sub(r"//.*", "", f.read_text()), re.S)[1]) if f.exists() else []
+        f = d / "ship.js"; s["hull"] = np.array(json.loads(re.search(r"SHIP = (\{.*?\n\});", f.read_text(), re.S)[1])["hull"], np.float32) if f.exists() else None  # 停まっている船。乗っている人の高さは、地面にも屋上にも使わない
+        if s["hull"] is not None: s["keys"] = [[k for k in a if k[1] == "heli" or cv2.pointPolygonTest(s["hull"], (float(k[2]), float(k[3])), True) < -1] for a in s["keys"]]
     return S
+
+
+def afloat(M, S, c, x0, y1):
+    """平面の地図は、停まっている船を建物の色で描いている。船は場面の ship.js で描くので、下は海にする"""
+    for s in S:
+        if s["hull"] is None: continue
+        m = np.zeros(M.shape, np.uint8); cv2.fillPoly(m, [np.round((s["hull"] - (x0, y1)) * (1 / c, -1 / c) - 0.5).astype(np.int32)], 1); M[(cv2.dilate(m, np.ones((3, 3), np.uint8), iterations=max(1, round(6 / c))) > 0) & (M == 5)] = 0
+    return M
 
 
 def steps(a, modes, far, step):
@@ -199,10 +209,10 @@ def under(s, R, OUT, wide=3.4):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("repo"); ap.add_argument("--preview"); a = ap.parse_args(); R = Path(a.repo).resolve(); OUT = Path(__file__).resolve().parent.parent / "assets/maps/flat"; OUT.mkdir(exist_ok=True); S = scenes(R); print("場面", len(S))
-    x0, x1, y0, y1 = MASKS["island"]; p, W, H, n = picture(MASKS["island"], 6, 6); I = classes(p, W, H, 6); print("島全体", W, H, "タイル", n)
+    x0, x1, y0, y1 = MASKS["island"]; p, W, H, n = picture(MASKS["island"], 6, 6); I = afloat(classes(p, W, H, 6), S, 6, x0, y1); print("島全体", W, H, "タイル", n)
     for k, (u0, u1, v0, v1) in MASKS.items():
         i, j, w, h = (u0 - x0) // 6, (y1 - v1) // 6, (u1 - u0) // 6, (v1 - v0) // 6; m = I[j : j + h, i : i + w].copy(); f = OUT / f"mask-{k}.js"; w, h = m.shape[::-1]; f.write_text(HEAD + f'// 0=海 1=砂浜 2=地面 3=緑地 4=道路 5=建物（6mメッシュ）\nexport const MASK = {{ W: {w}, H: {h}, C: 6, X0: {x0 + i * 6}, Y1: {y1 - j * 6}, b64: "{pack(m)}" }};\n'); print(f.name, w, h, f.stat().st_size // 1024, "KB")
-    p, W, H, n = picture(CITY, 7, 2); D = classes(p, W, H, 2); f = OUT / "detail.js"; f.write_text(HEAD + f'// 街の細かい区分（2mメッシュ）。色を塗るのにだけ使う\nexport const DETAIL = {{ W: {W}, H: {H}, C: 2, X0: {CITY[0]}, Y1: {CITY[3]}, b64: "{pack(D)}" }};\n'); print(f.name, W, H, "タイル", n, f.stat().st_size // 1024, "KB")
+    p, W, H, n = picture(CITY, 7, 2); D = afloat(classes(p, W, H, 2), S, 2, CITY[0], CITY[3]); f = OUT / "detail.js"; f.write_text(HEAD + f'// 街の細かい区分（2mメッシュ）。色を塗るのにだけ使う\nexport const DETAIL = {{ W: {W}, H: {H}, C: 2, X0: {CITY[0]}, Y1: {CITY[3]}, b64: "{pack(D)}" }};\n'); print(f.name, W, H, "タイル", n, f.stat().st_size // 1024, "KB")
     h, c, gx, gy = ground(S, I, D); d = np.round((h + 20) * 2).astype(int); f = OUT / "ground.js"; f.write_text("// 公開用の簡略版（flat.py が作る）。車と人が通った所の高さから作った、おおまかな地面。(高さ+20)×2 を、左のマスとの差で並べた物\n" + f'export const TERRAIN = {{ W: {h.shape[1]}, H: {h.shape[0]}, C: {c}, X0: {gx + c / 2:g}, Y1: {gy - c / 2:g}, b64: "{pack(np.diff(d, axis=1, prepend=0).astype("<i2"))}" }};\n'); print(f.name, f.stat().st_size // 1024, "KB")
     hz = lambda x, y: ni.map_coordinates(h, [(gy - np.asarray(y)) / c - 0.5, (np.asarray(x) - gx) / c - 0.5], order=1, mode="nearest"); F, A = tops(S, hz); I2, px, py, n = sheet(CITY, 7, "satellite"); look = lambda I, u, v, how: cv2.remap(I, u.astype(np.float32), v.astype(np.float32), how)
     t = time.time(); sun = shadow.heights(lambda x, y: look(I2, px(x), py(y), cv2.INTER_LINEAR), lambda x, y: look(D, (x - CITY[0]) / 2 - 0.5, (CITY[3] - y) / 2 - 0.5, cv2.INTER_NEAREST), hz, F, CITY); print("影から高さ", "タイル", n, "%.0f秒" % (time.time() - t)); P = city(D, hz, F, A, sun); f = OUT / "blocks.js"; blocks.save(P, 0, f, []); f.write_text(HEAD + "// 建物の輪郭と高さ。長さは10cm単位、点は原点 (X0, Y1) からの差。高さは、写真の影の長さと、屋上に人が立っていた所から\n" + f.read_text().split("\n", 3)[3])

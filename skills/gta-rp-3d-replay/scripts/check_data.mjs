@@ -4,7 +4,7 @@ import { resolve, dirname, join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { madeOf } from './made.mjs';
 import { linkEvents, clock } from '../assets/viewer/helpers.js';
-const m = await import(pathToFileURL(resolve(process.argv[2]))), ids = new Set(m.ACTORS.map((a) => a.id));
+const m = await import(pathToFileURL(resolve(process.argv[2]))), ids = new Set(m.ACTORS.map((a) => a.id)), MANY = process.argv.includes('--all') ? 1e9 : 12; // --all：不自然な動きを全部出す
 const f = (t) => `${Math.floor(t / 3600)}:${String(Math.floor(t % 3600 / 60)).padStart(2, '0')}:${String(Math.round(t % 60)).padStart(2, '0')}`;
 const LIM = { foot: 9, diver: 8, lying: 9, boat: 50, pboat: 50, car: 75, bike: 75, heli: 90 }, STATES = ['alive', 'down', 'dead', 'hospital', 'arrested', 'unknown'];
 let bad = 0, n = 0; const odd = [], note = (who, t, u, v, what) => { const l = odd.at(-1); if (l && l.who === who && l.what === what && t - l.u < 10) { l.u = u; l.v = Math.max(l.v, v); } else odd.push({ who, t, u, v, what }); }; const ng = (...a) => { bad++; console.log('NG', ...a); };
@@ -28,7 +28,7 @@ for (const a of m.ACTORS) {
     }
   }
 }
-if (odd.length) console.log(`注意 不自然な動き ${odd.length}か所（引きずる・坂なら良い。橋の下に落ちた、屋上に乗った、別の場所へ滑った、を疑う）:\n  ` + odd.slice(0, 12).map((o) => `${o.who} ${f(o.t)}〜${f(o.u)} ${o.what}（最大 ${o.v.toFixed(0)}m/s）`).join('\n  ') + (odd.length > 12 ? `\n  ほか ${odd.length - 12}` : ''));
+if (odd.length) console.log(`注意 不自然な動き ${odd.length}か所（引きずる・坂なら良い。橋の下に落ちた、屋上に乗った、別の場所へ滑った、を疑う）:\n  ` + odd.slice(0, MANY).map((o) => `${o.who} ${f(o.t)}〜${f(o.u)} ${o.what}（最大 ${o.v.toFixed(0)}m/s）`).join('\n  ') + (odd.length > MANY ? `\n  ほか ${odd.length - MANY}` : ''));
 { // 同乗の輪（同じ時刻に、A が B に、B が A に乗っている）。時刻が違えば描ける
   const B = new Map(m.ACTORS.map((a) => [a.id, a])), on = (id, t) => { const K = B.get(id)?.keys || []; let w; for (const k of K) { if (k.t > t + 1e-6) break; w = k.with; } return w; }, seen = new Set();
   for (const a of m.ACTORS) for (const k of a.keys) if (k.with && !seen.has(a.id)) { const R = [a.id]; for (let w = k.with; w && !R.includes(w); w = on(w, k.t)) R.push(w); if (on(R.at(-1), k.t) === a.id) { seen.add(a.id); ng(a.id, f(k.t), '同じ時刻に、お互いに乗っている:', R.join(' ')); } }

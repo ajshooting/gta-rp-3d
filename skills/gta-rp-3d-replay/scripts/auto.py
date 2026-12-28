@@ -8,6 +8,7 @@
   uv run auto.py go   <場面フォルダ> [--from-dir ~/Downloads] [--auto]   何度でも実行してよい。進められる所まで進めて、次にすることを言う
   uv run auto.py show <場面フォルダ> <id> [--zoom 80 60 100 100]        その人の全部のコマを並べた絵（途中で配置が変わっていないか）と、拡大した絵を作る
   uv run auto.py learn <場面フォルダ> <id> 20:36:50 20:38:20            その人が倒れている時間から、ダウンの帯の手本を作り直す（別のサーバー用。build/down.json に入る）
+  uv run auto.py near <場面フォルダ> 21:16:45 -150 -1775 [--near 200]    その時刻・場所のそばにいた全員（場面に出ていない人も）と、録画のその時刻のリンク。だれに倒されたか分からないときに
 
 流れ:
   new   FollowBoard の記録（replay.json）から、現場の near m 以内に来た人・チーム・動画を拾って build/auto.json を作る（手で書いてもよい）
@@ -296,6 +297,7 @@ def settle(a, B, c, ex):
             if isinstance(q.get("near"), list): q["clock"] = q["near"]; w["clock"] = f"2回目の時計を読めなかったので、1回目の絵の時計（幅{q['near'][1] - q['near'][0]:.0f}秒）を使った"; say(f"!! {q['name']}: {w['clock']}")
             else: hold[k] = f"時計を読めたのは {l[2] if l else 0}/60 コマだけ。clock の場所を直すか（何かが重なっているなら「時:分」だけを囲む）、clock を null にして sync を書いてください"
             continue
+        if isinstance(q.get("near"), list) and (o := round((l[0] + l[1]) / 7200) * 3600): l, u, v = ([r[0] - o, r[1] - o, *r[2:]] if r else r for r in (l, u, v)); say(f"!! {q['name']}: 2回目の時計が、1回目の絵の時計と {o // 3600:+d}時間 違う。時の数字の読み違いとみなして、分だけを使った")
         shift(q, q["cj0"] + (l[0] + l[1]) / 2); q["clock"] = l; say(f"{q['name']}: 時計のずれ {l[0]:+.1f}〜{l[1]:+.1f}秒（{l[2]}/{l[3]}コマ一致）→ j0 {q['j0']}")
         if l[1] - l[0] > 2.5: w["clock"] = f"時計のずれを {l[1] - l[0]:.0f}秒の幅でしか決められなかった（読めたコマが少ない）"
         if u and v and min(u[2], v[2]) >= 6 and max(u[0], v[0]) - min(u[1], v[1]) > 3: w["clock"] = "前半と後半で時計のずれが違う（配信が途中で飛んでいるか、時計の場所が変わっている）"
@@ -373,10 +375,22 @@ def learn(a):
     f, c = load(a.scene); q = c["people"][a.id]; C = rd.sheet(f"{f.parent}/cap/{a.id}-2.f.webp", gray=True); s = rd.down_learn([v for i, v in enumerate(C) if T(a.start) <= q["t0"] + c["step"] * i <= T(a.end)]); n = f.parent / "down.json"; n.write_text(json.dumps(dict(strip=s), separators=(",", ":"))); [p.pop("down", None) for p in c["people"].values()]; keep(f, c); say(n, "を作りました。もう一度 go")
 
 
+
+def near(a, late=26):
+    """粗い記録の時刻は、いつも約26秒遅れている。位置も数十mずれるので、候補を絞るだけ。決めるのは録画の画面で"""
+    f, c = load(a.scene); R = json.load(open(c["replay"])); t = when(c)(a.time); d0 = dt.datetime.fromisoformat(c["day"] + "T00:00:00+09:00"); sec = lambda z: (dt.datetime.fromisoformat(z.replace("Z", "+00:00")) - d0).total_seconds(); P = {q["streamerSlug"]: q["points"] for q in R["tracks"]}; cast = {q.get("slug") for q in c["people"].values()}; o = []
+    for q in R["streamers"]:
+        L = [(math.dist(p[1:3], a.at), p[0] + sec(R["startAt"]) - late, p) for p in P.get(q["streamerSlug"], ()) if abs(p[0] + sec(R["startAt"]) - late - t) <= a.sec]
+        if not L or min(L)[0] > a.near: continue
+        u = [(v["url"], t + 15 - sec(v["startedAt"])) for v in q["archives"] if sec(v["startedAt"]) < t and (not v.get("endedAt") or sec(v["endedAt"]) > t)]; d, s, p = min(L); o.append((d, f"{d:4.0f}m  {sp.HM(s)}  ({p[1]:.0f},{p[2]:.0f})  {q['name']}（{q.get('affiliation') or '所属なし'}{'' if q['streamerSlug'] in cast else '・場面にいない'}）  " + "  ".join(f"{k}{'&' if '?' in k else '?'}t={int(v)}s" for k, v in u)))
+    say("\n".join(v for _, v in sorted(o)) or "だれもいません。--near か --sec を広げてください")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("new"); p.add_argument("scene"); p.add_argument("--day", required=True); p.add_argument("--from", dest="start", required=True); p.add_argument("--to", dest="end", required=True); p.add_argument("--at", type=float, nargs=2, required=True); p.add_argument("--near", type=float, default=300); p.add_argument("--files"); p.add_argument("--patch", default="none"); p.set_defaults(fn=new)
     p = sub.add_parser("show"); p.add_argument("scene"); p.add_argument("id"); p.add_argument("--zoom", type=float, nargs=4, metavar=("左", "上", "右", "下")); p.set_defaults(fn=show)
     p = sub.add_parser("go"); p.add_argument("scene"); p.add_argument("--auto", action="store_true", help="screens.json を見ずに、機械の下書きのまま進む"); p.add_argument("--from-dir"); p.add_argument("--workers", type=int, default=2); p.set_defaults(fn=go)
     p = sub.add_parser("learn"); p.add_argument("scene"); p.add_argument("id"); p.add_argument("start"); p.add_argument("end"); p.set_defaults(fn=learn)
+    p = sub.add_parser("near"); p.add_argument("scene"); p.add_argument("time"); p.add_argument("at", type=float, nargs=2); p.add_argument("--near", type=float, default=200); p.add_argument("--sec", type=float, default=25); p.set_defaults(fn=near)
     a = ap.parse_args(); a.fn(a)

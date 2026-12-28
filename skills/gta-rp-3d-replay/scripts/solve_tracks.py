@@ -6,6 +6,7 @@
 
   uv run solve_tracks.py <場面フォルダ> [人のid …]      人を指定すると、その人だけ作り直す
   uv run solve_tracks.py <場面フォルダ> --compare       同乗（ride）と書いた2人を、それぞれ別に測った位置どうしで比べる（作り直さない）
+  uv run solve_tracks.py <場面フォルダ> --z="x,y x,y"  その地点の 地面・屋根・歩ける床の段・建物の上面 の高さを出すだけ（屋上・船・タンクの上にいる人の z を決めるとき）
 
 spec.py に書く物:
   START, END   場面の開始と終了（基準日の0時からの秒）
@@ -37,7 +38,7 @@ from roads import Roads, even, steady
 
 K = Path(__file__).resolve().parent.parent
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-ap.add_argument("scene"); ap.add_argument("ids", nargs="*"); ap.add_argument("--map", help="地図のフォルダ。無ければ、場面の map.js が使っている TERRAIN と同じ所"); ap.add_argument("--compare", action="store_true"); a = ap.parse_args()
+ap.add_argument("scene"); ap.add_argument("ids", nargs="*"); ap.add_argument("--map", help="地図のフォルダ。無ければ、場面の map.js が使っている TERRAIN と同じ所"); ap.add_argument("--compare", action="store_true"); ap.add_argument("--z", metavar="\"x,y x,y\""); a = ap.parse_args()
 SC = Path(a.scene).resolve(); B = SC / "build"; CITY = K / "assets/maps/los-santos"; used = re.search(r"TERRAIN.*?maps/([\w-]+)/terrain\.js", (SC / "map.js").read_text()) if (SC / "map.js").exists() else None
 MAP = lambda f: next((q for q in (Path(a.map) if a.map else CITY.parent / (used[1] if used else CITY.name), CITY) if (q / f).exists()), CITY) / f  # その地図に無い物は、街の物を使う
 sp = importlib.util.spec_from_file_location("spec", B / "spec.py"); spec = importlib.util.module_from_spec(sp); sys.path.insert(0, str(B)); sp.loader.exec_module(spec)
@@ -160,6 +161,17 @@ def heights(P, hint, vehicle, flat=False):
     for b in back[::-1]:
         k = int(b[k]); o.append(k)
     return [C[n][q][0] for n, q in enumerate(o[::-1])]
+
+
+if a.z:  # 高さを引くだけ
+    for q in a.z.split():
+        x, y = map(float, q.split(",")); top = []
+        for lo, hi, (h, gx, gy, cx, cy), p in BLK:
+            if lo[0] <= x <= hi[0] and lo[1] <= y <= hi[1]:
+                n = np.roll(p, -1, 0); d = n - p; up = (p[:, 1] > y) != (n[:, 1] > y)
+                if (up & (x < p[:, 0] + (y - p[:, 1]) * d[:, 0] / np.where(up, d[:, 1], 1))).sum() % 2: top.append(round(float(h + gx * (x - cx) + gy * (y - cy)), 1))
+        print(q, "地面", round(float(ground(x, y)), 1), "屋根", roof(x, y), "床", [float(z) for z, _ in floors(x, y)], "建物", top)
+    raise SystemExit
 
 
 # ---- 店内：壁と家具を避けて歩く

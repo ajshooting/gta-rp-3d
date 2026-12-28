@@ -9,10 +9,10 @@ for f in sorted(glob.glob(os.path.join(src,pat)),key=os.path.getmtime):
     if b in done: continue
     s=open(f).read(); left=False
     for m in re.finditer(r'@@([\w.-]+)\|([^|]*)\|data:image/(\w+);base64,([A-Za-z0-9+/=]+)',s):
-        if not mine(m[1]): continue
+        if not mine(m[1]): left=True; continue
         p=os.path.join(out,m[1]+'.'+m[3]); open(p,'wb').write(base64.b64decode(m[4])); open(os.path.join(out,m[1]+'.meta'),'w').write(m[2]); print(p,m[2][:60],os.path.getsize(p)//1024,'KB')
     for m in re.finditer(r'##([^|#]+)\|([^|]*)\|(\d+)/(\d+)\|([A-Za-z0-9+/=]*)##',s):
-        if not mine(m[1]): continue
+        if not mine(m[1]): left=True; continue
         q=part.setdefault((m[1],m[2],int(m[4])),{}); q[int(m[3])]=(m[5],b); left=True
     if not left: done.add(b)
 wait={v[1] for (_,_,tot),q in part.items() if len(q)<tot for v in q.values()}  # まだ途中の画像が入っているファイルは、次も読む

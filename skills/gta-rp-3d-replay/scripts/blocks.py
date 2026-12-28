@@ -9,6 +9,7 @@
 
   1. 要る区画を調べて落とす:  uv run blocks.py fetch tiles --area -630 -235 620 --area 0 -680 620     （中心x 中心y 半径m。大きさを表示してから --yes で落とす）
   2. 作る:                    uv run blocks.py build tiles --maps ../assets/maps/los-santos --area -630 -235 620 --area 0 -680 620
+  3. 後から1か所足す:         uv run blocks.py add tiles --maps ../assets/maps/los-santos --area -165 -2400 560     （今の blocks.js を読み、その円の中だけ差しかえる。前の範囲の区画は要らない）
 
 blocks.js には、自分で引き直した輪郭（10cm単位）と高さだけを入れる。元の形や模様は入れない。元の形の権利は Rockstar Games にある。
 """
@@ -191,6 +192,36 @@ def build(a):
     save(P, fine, Path(a.out or Path(a.maps) / "blocks.js"), a.area)
 
 
+def load(f):
+    """blocks.js → [柱]（長さは原点 (ox, oy) からの 10cm 単位のまま）と、原点、細かく作った範囲"""
+    s = Path(f).read_text(); n, ox, oy = (int(re.search(rf"\b{k}: (-?\d+)", s)[1]) for k in ("N", "X0", "Y1")); d = np.frombuffer(inflate(re.search(r'b64: "([^"]+)"', s)[1]), "<i2").astype(int); i, o = 0, []
+    while i < len(d):
+        h, R = d[i:i + 6], []; i += 6
+        for _ in range(h[5]): k = d[i]; R.append(np.cumsum(d[i + 1:i + 1 + 2 * k].reshape(k, 2), 0)); i += 1 + 2 * k
+        o.append((h, R))
+    assert len(o) == n; return o, ox, oy, json.loads(re.search(r"半径m）: (\[.*\])", s)[1])
+
+
+def add(a):
+    """今の blocks.js に、新しい範囲だけを細かくして足す。前の範囲の区画を落とし直さなくてよい"""
+    d, M = Path(a.tiles), Maps(Path(a.maps)); f = Path(a.out or Path(a.maps) / "blocks.js"); old, ox, oy, areas = load(Path(a.maps) / "blocks.js"); P, gone = [], np.zeros(len(old), bool)
+    mid = np.array([np.median(R[0], 0) / 10 + (ox, oy) for _, R in old]); H, W = M.R.shape; near = ni.binary_dilation(M.R > 0, iterations=1)
+    with Pool(a.jobs) as pool:
+        for cx, cy, r in a.area:
+            box = [round(v / M.rc) * M.rc + o for v, o in ((cx - r - 60, M.rx % M.rc), (cx + r + 60, M.rx % M.rc), (cy - r - 60, M.ry % M.rc), (cy + r + 60, M.ry % M.rc))]; Z = None
+            for _, z in pool.imap_unordered(top_of, [(0, d / Path(t["file"]).name, t["parts"]["near"], box) for t in near_tiles(d, [(cx, cy, r + 60)]) if (d / Path(t["file"]).name).exists()]): Z = z if Z is None else np.maximum(Z, z)
+            Z = cv2.medianBlur(Z, 3); h, w = Z.shape; i, j = np.clip(((box[0] + (np.arange(w) + 0.5) * RES - M.rx) / M.rc).astype(int), 0, W - 1), np.clip(((M.ry - box[3] + (np.arange(h) + 0.5) * RES) / M.rc).astype(int), 0, H - 1)
+            q = solve(Z, near[np.ix_(j, i)], box[0], box[3], RES, 0.5, 64, 1.0 / RES, 3.0, M, pool, lambda x, y: np.median(np.hypot(x - cx, y - cy)) < r); P += [(len(P), *v) for v in q]
+            new = np.zeros((h, w), np.uint8)
+            for v in q: cv2.fillPoly(new, [np.round(np.stack([(v[6][0][:, 0] - box[0]) / RES, (box[3] - v[6][0][:, 1]) / RES], 1)).astype(np.int32)], 1)
+            k, l = ((mid[:, 0] - box[0]) / RES).astype(int), ((box[3] - mid[:, 1]) / RES).astype(int); on = (k >= 0) & (k < w) & (l >= 0) & (l < h); on[on] = new[l[on], k[on]] > 0
+            gone |= on | (np.hypot(*(mid - (cx, cy)).T) < r - 40); print("細かい範囲", (cx, cy, r), len(q), "個の柱")
+    keep = []
+    for (b, z, gx, gy, base, _), R in (v for v, k in zip(old, gone) if not k):
+        c = R[0].mean(0) / 10 + (ox, oy); keep.append((0, -1 - b, z / 10, (gx / 1000, gy / 1000), *c, None if base == -9999 else base / 10, [q / 10 + (ox, oy) for q in R]))
+    save([(n, *v[1:]) for n, v in enumerate(P + keep)], len(P), f, areas + a.area); print("前の柱", len(old), "→ 残した", len(keep))
+
+
 def save(P, fine, out, areas):
     """1本 = [棟, 高さ, 傾きx, 傾きy, 下の高さ, 輪の数, (点の数, 最初のx, 最初のy, 差…)…]。長さは10cm単位、傾きは1/1000"""
     ox, oy = (round(float(np.mean([q[7][0][:, k].mean() for q in P]))) for k in (0, 1)); D, npt, nb, seen = [], 0, 0, {}
@@ -213,4 +244,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = ap.add_subparsers(dest="cmd", required=True); area = dict(type=float, nargs=3, action="append", default=[], metavar=("X", "Y", "R"))
     p = s.add_parser("fetch"); p.add_argument("tiles"); p.add_argument("--area", **area); p.add_argument("--yes", action="store_true")
     p = s.add_parser("build"); p.add_argument("tiles"); p.add_argument("--maps", required=True); p.add_argument("--area", **area); p.add_argument("--out"); p.add_argument("--jobs", type=int, default=6); p.add_argument("--smooth", action="store_true")
-    a = ap.parse_args(); {"fetch": fetch, "build": build}[a.cmd](a)
+    p = s.add_parser("add", help="今の blocks.js に、新しい範囲だけ足す"); p.add_argument("tiles"); p.add_argument("--maps", required=True); p.add_argument("--area", **area); p.add_argument("--out"); p.add_argument("--jobs", type=int, default=6)
+    a = ap.parse_args(); {"fetch": fetch, "build": build, "add": add}[a.cmd](a)

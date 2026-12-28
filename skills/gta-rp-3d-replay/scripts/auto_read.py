@@ -14,11 +14,11 @@ def sheet(f, gray=False):
 # ---- 時計。1コマ読めるたびに「ずれはこの60秒のどこか」と分かるので、秒の位置を変えて何十コマも読み、いちばん多くのコマに合う所を選ぶ。読み違いは少数派になって消える
 def clock_parse(s):
     """読んだ文字から [年, 月, 日, 時, 分, 秒]（書いていない所は None）。「2026-12-17 20:35」「12/17 20:35:08」「20:35」「8:35 PM」「午後8:35」など"""
-    n = lambda *v: [None if q is None else int(q) for q in v]
+    n = lambda *v: r if (r := [None if q is None else int(q) for q in v])[-3] in (None, *range(24)) else None  # 24時以上は読み違い
     if m := re.search(r"(20\d\d).?([01]\d).?([0-3]\d)\D{0,3}([0-2]\d)\D?([0-5]\d)(?::([0-5]\d))?", s): return n(*m.groups())
     if m := re.search(r"(?<!\d)([01]?\d)[/.\-月]([0-3]?\d)\D{1,3}([0-2]?\d):([0-5]\d)(?::([0-5]\d))?", s): return n(None, *m.groups())
     if m := re.search(r"(?<!\d)([0-2]?\d)[:：]([0-5]\d)(?:[:：]([0-5]\d))?(?!\d)", s):
-        h, q, z = n(*m.groups()); p = re.search(r"([AP])\.?M|午([前後])", s, re.I)
+        h, q, z = (None if v is None else int(v) for v in m.groups()); p = re.search(r"([AP])\.?M|午([前後])", s, re.I)
         if p: h = h % 12 + 12 * ((p[1] or "").upper() == "P" or p[2] == "後")
         return [None, None, None, h, q, z] if h < 24 else None
     return None
@@ -38,7 +38,7 @@ def clock_read(C, tight=None):
         if min(q.shape[:2]) < 8: return None
         g = cv2.resize(q, None, fx=200 / q.shape[0], fy=200 / q.shape[0], interpolation=cv2.INTER_CUBIC).min(2).astype(float); lo, hi = np.percentile(g, (40, 98)); g = np.clip((g - lo) * 255 / max(12, hi - lo), 0, 255)
         b = cv2.cvtColor(cv2.copyMakeBorder(g.astype(np.uint8), 60, 60, 60, 60, cv2.BORDER_CONSTANT), cv2.COLOR_GRAY2BGR); m = re.search(r"([0-2]\d)\D?([0-5]\d)", " ".join(q[0] for q in read_text(b)))
-        return [None, None, None, int(m[1]), int(m[2]), None] if m else None
+        return [None, None, None, int(m[1]), int(m[2]), None] if m and int(m[1]) < 24 else None
     R = [strict(c) for c in C]
     return R if tight is None or sum(map(bool, R)) >= len(C) / 2 else [r or loose(c) for r, c in zip(R, C)]
 
