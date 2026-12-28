@@ -6,6 +6,17 @@
    "note": "2026年12月",
    "scenes": [
     {
+     "id": "2026-12-27_2226_server-room_paulownia-crane",
+     "title": "サーバールーム強盗",
+     "crime": "サーバールーム",
+     "group": "紫ギャング（Paulownia Crane）",
+     "result": "成功。取り分は約27億",
+     "date": "2026-12-27",
+     "time": "22:20〜23:01",
+     "people": 37,
+     "minutes": 42
+    },
+    {
      "id": "2026-12-26_2104_cargo-ship_shenrir",
      "title": "大型貨物船強盗",
      "crime": "貨物船",
