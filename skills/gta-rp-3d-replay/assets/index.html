@@ -46,14 +46,16 @@ footer{margin-top:26px;max-width:62em;font-size:12px;line-height:20px;color:var(
   table,tbody,tr,tbody th,td{display:block}
   thead{display:none}
   table{border-spacing:0}
-  tbody tr{margin-bottom:8px;padding:10px 0 12px}
-  tbody th{padding:2px 14px 5px}tbody :is(td,td.r){padding:1px 14px;text-align:left;font-size:13px;line-height:21px}
-  td::before{content:attr(data-l);display:inline-block;width:5.5em;font-family:"BIZ UDPGothic",sans-serif;font-size:12px;color:var(--mute)}
+  /* 1場面を4行に：題名 / 日時・長さ・人数 / ギャング / 結果。犯罪は題名と上の絞り込みで分かるので出さない */
+  tbody tr{display:grid;grid-template-columns:max-content max-content 1fr;gap:0 12px;margin-bottom:6px;padding:10px 14px 11px}
+  tbody th{grid-column:1/-1;padding:0 0 2px;line-height:23px}tbody :is(td,td.r){order:3;padding:0;text-align:left;font-size:13px;line-height:20px}
+  tbody td.n.n{color:var(--mute);font-size:12px}tbody td[data-l=日時]{order:1}tbody td.r[data-l]{order:2}tbody td:is([data-l=ギャング],[data-l=結果]){grid-column:1/-1}tbody td[data-l=犯罪]{display:none}
 }
 @media (max-width:760px){
   body{grid-template:auto auto 1fr/minmax(0,1fr)}
   #servers fieldset{display:flex;overflow-x:auto}#servers legend{float:left;padding:9px 4px 9px 16px;white-space:nowrap}#servers label{grid-template-columns:auto auto;gap:0 10px;white-space:nowrap}#servers small{display:none}
   main{padding:12px 12px 40px}
+  header{padding:9px 12px}#crimes legend{display:none}#crimes label{line-height:38px}
 }
 </style>
 </head>

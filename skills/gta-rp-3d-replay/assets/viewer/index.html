@@ -92,9 +92,10 @@ main.strip #gutter,main.strip #vids h2,main.strip #sync-note{display:none}main.s
 #legend{align-self:flex-start;display:flex;gap:12px;font-size:11px;text-shadow:0 0 4px #000,0 1px 2px #000}
 #legend i{display:inline-block;width:9px;height:9px;margin-right:5px}
 #loading{position:absolute;inset:0;display:grid;place-items:center;background:#000;color:var(--mute);z-index:5}
-@container (max-width:700px){#tools{left:0;align-items:stretch}#tools .row{overflow-x:auto;scrollbar-width:none}#tools .row::-webkit-scrollbar{display:none}#tools button{flex:none}#clock{top:74px;max-width:calc(100% - 28px)}#clock .tm{font-size:24px;width:max-content;padding:4px 7px;margin-left:-7px;background:rgb(10 10 10/.88);text-shadow:none}#phase{font-size:13px}#sb-info{display:none}}
+@media (min-width:1151px){@container (max-width:700px){#tools{left:0;align-items:stretch}#tools .row{overflow-x:auto;scrollbar-width:none}#tools .row::-webkit-scrollbar{display:none}#tools button{flex:none}#clock{top:74px;max-width:calc(100% - 28px)}#clock .tm{font-size:24px;width:max-content;padding:4px 7px;margin-left:-7px;background:rgb(10 10 10/.88);text-shadow:none}#phase{font-size:13px}#sb-info{display:none}}}
+@container (max-width:700px){#phase{font-size:13px}}
 /* 視点のボタンが多い場面で、時刻に重ならないように折り返す */
-@container (min-width:701px) and (max-width:960px){#tools{max-width:calc(100% - 180px)}#tools .row{flex-wrap:wrap;justify-content:flex-end}#clock{max-width:160px}#toast{width:max-content;max-width:min(280px,42cqw);margin-top:17px}}
+@media (min-width:1151px){@container (min-width:701px) and (max-width:960px){#tools{max-width:calc(100% - 180px)}#tools .row{flex-wrap:wrap;justify-content:flex-end}#clock{max-width:160px}#toast{width:max-content;max-width:min(280px,42cqw);margin-top:17px}}}
 @container (max-height:340px){#phase{font-size:12px}}
 @container (max-height:480px){#bottom #legend{display:none}}
 /* 名簿：1人1行。選んだ人だけ開く */
@@ -243,21 +244,68 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
 .plc.mini{height:auto;margin-top:-9px}
 .plc.mini span{display:none}
 .pulse{font-weight:700;font-size:12px;color:#fff;background:var(--down);padding:1px 7px;white-space:nowrap}
+/* 狭い画面だけの部品（.nar）と、広い画面だけの言葉（.wid） */
+.nar,#tabs,#cam-sel{display:none}
+/* スマホ・タブレット：ページは送らず、1画面に収める。縦は上から 3D・時刻・切り替え・配信・一覧。横は左に3D、右にそのほか。
+   #app の data-tab が、下（右）に出している物。vids 配信 / evs 出来事 / left 名簿 / none なし。配信は、一覧を出している間も小さく残す */
 @media (max-width:1150px){
-  body{overflow:auto}
-  #app{height:auto}
-  main,main.half,main.half.many,main.big{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"stage" "vids" "evs" "left"}
-  main.nolist #left{display:block}#gutter,header .lay{display:none}
-  main.float{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "left"}main.float #stage{height:78vh}
-  header{flex-wrap:wrap;padding-left:0}header h1{flex:1 0 100%;padding:8px 14px 2px}header button{min-height:38px}header #help-btn{margin-left:auto}
-  #stage{height:62vh}main.hasvid #stage{height:44vh}main.hasvid.many #stage{height:34vh}
-  #left{max-height:60vh}
-  #events{max-height:40vh}
-  footer{position:sticky;bottom:0;z-index:4;grid-template-columns:auto minmax(0,1fr) auto}
-  #speed{display:none}#track{margin-left:12px}#tread{display:block}#clock .tm{display:none}
+  html{overscroll-behavior:none}
+  .wid{display:none}.nar{display:inline}svg.nar{display:block}
+  button,.btn,select{touch-action:manipulation}
+  #app{height:100vh;height:100dvh;grid-template:44px minmax(0,1fr) 48px 44px auto auto/minmax(0,1fr);grid-template-areas:"head" "stage" "foot" "tabs" "vids" "list"}
+  main,main.float{display:contents}#gutter,header .lay,header #l-list,#vids h2,#evs h2,#sync-note{display:none}
+  header{grid-area:head;padding:0}#home{width:44px;margin:0;padding:0}header h1 small{display:none}header h1{font-size:14px}
+  header button,header #help-btn{margin:0;padding:0 11px;font-size:12px}
+  /* 切り替え。もう一度押すと閉じて、3Dが広がる */
+  #tabs{grid-area:tabs;display:flex;background:var(--row)}#tabs button{flex:1;min-height:44px;background:none;color:var(--mute);font-size:13px}#tabs button.on{background:var(--ink);color:#000;font-weight:700}
+  #tabs button.on::after{content:"";width:14px;height:14px;margin-right:-19px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.8'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E")}
+  footer{grid-area:foot;min-height:0;padding:0 12px 0 0;grid-template-columns:52px minmax(0,1fr) auto}
+  #play{width:52px}#track{height:48px;margin-left:10px}#tread{display:block;font-size:14px;padding-left:10px}#clock .tm{display:none}
+  #slider{height:30px;top:9px}input[type=range]::-webkit-slider-thumb{width:28px;height:28px;margin-top:-12px;background-size:4px 20px}input[type=range]::-moz-range-thumb{width:28px;height:28px;background-size:4px 20px}
+  #marks,#ticks{left:14px;right:14px}#marks{pointer-events:none}
+  /* 3Dの上のボタンは1段だけ */
+  #tools{left:0;right:0;flex-direction:row;align-items:stretch;background:var(--bg)}#tools .row{overflow:visible;flex-wrap:nowrap;background:none}#tools .row+.row{margin-left:auto}#cams{display:none}#cam-sel{display:block;font-size:12px;padding:0 22px 0 9px;width:auto;max-width:112px;background-color:transparent}
+  #tools button{min-height:38px}#clock{top:46px;max-width:calc(100% - 28px)}#clock #toast{margin-top:0;width:fit-content;max-width:none}
+  #bottom,main.float #bottom{left:8px;right:8px;bottom:8px}
+  #selbar{width:100%}#sb-name{flex:1;overflow:hidden;text-overflow:ellipsis}#sb-info{display:none}#selbar :is(button,.btn){min-height:40px}
+  /* 配信。見かたの切り替えは、ここへ移す（app.js の arrange） */
+  #vids,main.float #vids{display:block;grid-area:vids;padding:0;background:var(--bg);overflow:auto}
+  #vctl{display:flex;flex-wrap:wrap;align-items:center;background:var(--panel)}#vctl .seg button{min-height:40px;padding:0 11px;font-size:12px;background:none;color:var(--mute)}#vctl .seg button.on{background:var(--ink);color:#000}
+  #vctl #tempo{height:40px;margin-left:auto}#vctl #addwin{margin:0 0 0 auto}#vctl #addwin .who{height:40px;font-size:12px;font-weight:400;background-color:transparent}
+  #videos{gap:4px;padding:2px}.slot .empty{padding:8px 10px 12px}.slot.vacant{grid-column:1/-1;width:calc(100vw - 4px);max-width:100%}
+  .slot .bar{height:32px;padding-left:7px}.slot .bar .who{flex-basis:30px;font-size:12px;padding-right:18px;background-position:right 2px center}.slot .bar button{min-width:38px;padding:0 5px}
+  .slot [data-act=solo]{display:none}
+  .slot.wide{grid-column:1/-1;order:-1;width:var(--bw);justify-self:center}
+  .slot.off .body::after{content:"Twitch は、押して大きくすると動きます";position:absolute;inset:0;z-index:3;display:grid;place-content:center;padding:8px;text-align:center;font-size:11px;line-height:1.5;color:var(--mute);background:#000}
+  .slot .link{padding:6px;font-size:11px}
+  #app:not([data-tab=vids]) :is(#vctl,main:not(.hasvid) #vids),main.zoomed #vctl{display:none}
+  /* 小さい窓は名前だけ。音・固定・人の入れ替えは、押して大きくしたときに出す */
+  .slot:not(.wide,.vacant) .bar{height:20px;padding-left:5px;pointer-events:none}.slot:not(.wide) .bar button{display:none}.slot:not(.wide) .bar button.on[data-act=pin]{display:flex;height:20px;min-width:0;padding:0 4px;font-size:9px}
+  .slot:not(.wide) .bar .who{height:20px;padding:0 0 0 5px;font-size:11px;background:none}.slot:not(.wide) .bar .dot{width:7px;height:7px}
+  #app[data-tab=vids] .slot:not(.wide,.vacant) .bar{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23a6a6a2' stroke-width='1.6'%3E%3Cpath d='M9.5 2.5h4v4m0-4-4.5 4.5M6.5 13.5h-4v-4m0 4L7 9'/%3E%3C/svg%3E") right 5px center/11px no-repeat var(--row)}#app[data-tab=vids] .slot:not(.wide) .bar button.on[data-act=pin]{margin-right:20px}
+  #app:not([data-tab=vids]) .slot .bar .who{font-size:10px;padding-left:4px}
+  #app:not([data-tab=vids]) .slot.off .body::after{content:"Twitch";font-size:9px;padding:0}
+  #evs,#left,main.float #evs,main.nolist #left{display:none;grid-area:list;height:36vh;height:36dvh}
+  #app[data-tab=evs] #evs#evs{display:flex}#app[data-tab=left] #left#left{display:block}
+  .evt{padding:8px 12px}.who1{padding:3px 0}
+  /* 名前の上の配信 */
+  #fbar#fbar{position:static;translate:none;width:100%;max-width:none;justify-content:flex-start;gap:8px 14px;padding:8px 12px;background:none}#fbar[hidden]{display:none}
+  #fpick{inset:auto 0 0 0;translate:none;width:100%;max-width:none;max-height:72vh}#fpick .cols{flex-direction:column}#fpick label{min-height:38px}
+  /* 開く小さな面 */
+  #disp button{min-height:42px}#disp #speed{display:flex;align-items:center;margin:0;height:46px;border-bottom:1px solid var(--line);padding-left:11px}#disp #speed::before{content:"速さ";margin-right:8px;color:var(--mute)}
+  #disp #speed button{flex:1;width:auto;height:100%;padding:0;justify-content:center}#disp #speed button::before{content:none}#disp #speed button.on{background:var(--ink);color:#000}
 }
-@media (max-width:480px){#ticks .o{display:none}}
-@media (max-width:420px){header button{padding:0 9px;font-size:12px}}
+@media (max-width:1150px) and (orientation:landscape){
+  #app{grid-template:40px 40px auto minmax(0,1fr) 44px/minmax(0,1fr) var(--side,clamp(250px,40vw,420px));grid-template-areas:"stage head" "stage tabs" "stage vids" "stage list" "foot list"}
+  #tabs button{min-height:40px}#track{height:44px}#evs,#left,main.float #evs,main.nolist #left{height:auto}
+  #app[data-tab=vids] #vids#vids{grid-row:3/-1}
+  #app[data-tab=none]{grid-template:minmax(0,1fr) 44px/minmax(0,1fr) 230px;grid-template-areas:"stage stage" "foot tabs"}#app[data-tab=none] :is(header,#vids#vids){display:none}
+}
+/* 高さのある横向き（タブレット）は、配信の下に出来事も出す */
+@media (max-width:1150px) and (min-height:600px) and (orientation:landscape){#app[data-tab=vids] #vids#vids{grid-row:3}#app[data-tab=vids] #evs#evs{display:flex}}
+@media (min-width:1000px) and (max-width:1150px) and (orientation:landscape){#app[data-tab=vids]:has(main.many){--side:620px}}
+@media (min-width:700px) and (max-width:1150px) and (orientation:portrait){header h1 small{display:inline}}
+@media (max-width:480px){#ticks :is(.o,.p){display:none}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 <script type="importmap">
@@ -268,17 +316,17 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
 </script>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-play" viewBox="0 0 16 16"><path class="f" d="M4 2v12l10-6z"/></symbol><symbol id="i-pause" viewBox="0 0 16 16"><path class="f" d="M3.5 2.5H7v11H3.5zM9 2.5h3.5v11H9z"/></symbol><symbol id="i-ff" viewBox="0 0 16 16"><path class="f" d="M1 3v10l7-5zM8 3v10l7-5z"/></symbol><symbol id="i-x" viewBox="0 0 16 16"><path d="m3.5 3.5 9 9m0-9-9 9"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol><symbol id="i-sound" viewBox="0 0 16 16"><path class="f" d="M1.5 5.8h2.8L8 2.6v10.8l-3.7-3.2H1.5z"/><path d="M10.4 5.6a3.4 3.4 0 0 1 0 4.8M12.3 3.6a6.2 6.2 0 0 1 0 8.8"/></symbol><symbol id="i-mute" viewBox="0 0 16 16"><path class="f" d="M1.5 5.8h2.8L8 2.6v10.8l-3.7-3.2H1.5z"/><path d="m10.4 6 4 4m0-4-4 4"/></symbol><symbol id="i-win" viewBox="0 0 16 16"><path d="M1.8 3.3h12.4v9.4H1.8zM8 5.6v4.8M5.6 8h4.8"/></symbol><symbol id="i-winon" viewBox="0 0 16 16"><path class="f" d="M1 2.5h14v11H1z"/></symbol><symbol id="i-list" viewBox="0 0 16 16"><path d="M1.5 3.8h2M5.5 3.8h9M1.5 8h2M5.5 8h9M1.5 12.2h2M5.5 12.2h9"/></symbol><symbol id="i-std" viewBox="0 0 16 16"><path class="f" d="M1 2.5h9v11H1z"/><path d="M12 3.3h2.7v3.9H12zM12 8.9h2.7v3.8H12z"/></symbol><symbol id="i-half" viewBox="0 0 16 16"><path class="f" d="M1 2.5h6.3v11H1z"/><path d="M9.3 3.3h5.4v9.4H9.3z"/></symbol><symbol id="i-big" viewBox="0 0 16 16"><path class="f" d="M1 2.5h4v4.6H1z"/><path d="M7 3.3h7.7v9.4H7z"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-back" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></symbol><symbol id="i-play" viewBox="0 0 16 16"><path class="f" d="M4 2v12l10-6z"/></symbol><symbol id="i-pause" viewBox="0 0 16 16"><path class="f" d="M3.5 2.5H7v11H3.5zM9 2.5h3.5v11H9z"/></symbol><symbol id="i-ff" viewBox="0 0 16 16"><path class="f" d="M1 3v10l7-5zM8 3v10l7-5z"/></symbol><symbol id="i-x" viewBox="0 0 16 16"><path d="m3.5 3.5 9 9m0-9-9 9"/></symbol><symbol id="i-down" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol><symbol id="i-sound" viewBox="0 0 16 16"><path class="f" d="M1.5 5.8h2.8L8 2.6v10.8l-3.7-3.2H1.5z"/><path d="M10.4 5.6a3.4 3.4 0 0 1 0 4.8M12.3 3.6a6.2 6.2 0 0 1 0 8.8"/></symbol><symbol id="i-mute" viewBox="0 0 16 16"><path class="f" d="M1.5 5.8h2.8L8 2.6v10.8l-3.7-3.2H1.5z"/><path d="m10.4 6 4 4m0-4-4 4"/></symbol><symbol id="i-win" viewBox="0 0 16 16"><path d="M1.8 3.3h12.4v9.4H1.8zM8 5.6v4.8M5.6 8h4.8"/></symbol><symbol id="i-winon" viewBox="0 0 16 16"><path class="f" d="M1 2.5h14v11H1z"/></symbol><symbol id="i-list" viewBox="0 0 16 16"><path d="M1.5 3.8h2M5.5 3.8h9M1.5 8h2M5.5 8h9M1.5 12.2h2M5.5 12.2h9"/></symbol><symbol id="i-std" viewBox="0 0 16 16"><path class="f" d="M1 2.5h9v11H1z"/><path d="M12 3.3h2.7v3.9H12zM12 8.9h2.7v3.8H12z"/></symbol><symbol id="i-half" viewBox="0 0 16 16"><path class="f" d="M1 2.5h6.3v11H1z"/><path d="M9.3 3.3h5.4v9.4H9.3z"/></symbol><symbol id="i-big" viewBox="0 0 16 16"><path class="f" d="M1 2.5h4v4.6H1z"/><path d="M7 3.3h7.7v9.4H7z"/></symbol></svg>
 <div id="app">
   <header>
-    <a class="btn" id="home" href="../">場面一覧</a>
+    <a class="btn" id="home" href="../" aria-label="場面一覧"><svg class="ic nar" aria-hidden="true"><use href="#i-back"/></svg><span class="wid">場面一覧</span></a>
     <h1 id="ttl"></h1>
     <span id="mode-chip" hidden></span>
     <div class="seg" id="modes" role="group" aria-label="配信の見かた"><button type="button" data-mode="hand" class="on" aria-pressed="true" title="見る人を自分で選びます（4つまで）">自分で選ぶ</button><button type="button" data-mode="auto" aria-pressed="false" title="見どころに合わせて、映す人が自動で切り替わります">おまかせ</button><button type="button" data-mode="float" aria-pressed="false" title="3Dの中の、それぞれの人の上に配信を出します">名前の上</button></div>
     <button id="l-list" class="lay on" type="button" aria-pressed="true" title="名簿" aria-label="名簿"><svg class="ic" aria-hidden="true"><use href="#i-list"/></svg></button>
     <div class="seg lay" role="group" aria-label="画面の分け方"><button type="button" data-layout="std" class="on" title="3D中心" aria-label="3D中心"><svg class="ic" aria-hidden="true"><use href="#i-std"/></svg></button><button type="button" data-layout="half" title="半分ずつ" aria-label="半分ずつ"><svg class="ic" aria-hidden="true"><use href="#i-half"/></svg></button><button type="button" data-layout="big" title="配信中心" aria-label="配信中心"><svg class="ic" aria-hidden="true"><use href="#i-big"/></svg></button></div>
     <button id="help-btn" type="button" popovertarget="help">操作</button>
-    <button id="about-btn" type="button">このデータについて</button>
+    <button id="about-btn" type="button" aria-label="このデータについて"><span class="wid">このデータについて</span><span class="nar">説明</span></button>
   </header>
   <main id="main" class="std">
     <aside id="left" aria-label="登場人物"><div id="actors"></div></aside>
@@ -290,7 +338,7 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
       <div class="ov" id="fbar" hidden><button type="button" id="fcount" commandfor="fpick" command="toggle-popover">だれを出す</button><label>音量 <input type="range" id="fvol" min="0" max="100" step="5" value="50"><span id="fvol-n">50%</span></label><label>大きさ <input type="range" id="fsize" min="64" max="280" step="4" value="92"></label><span id="fnote"></span></div>
       <div id="fpick" popover aria-label="名前の上に出す人"></div>
       <div class="ov" id="tools">
-        <div class="row"><button type="button" id="t-cam" aria-pressed="false" title="騒がしい場所へ、3Dの視点が自動で寄ります。自分で動かすと止まります">視点おまかせ</button><div id="cams"></div></div>
+        <div class="row"><button type="button" id="t-cam" aria-pressed="false" title="騒がしい場所へ、3Dの視点が自動で寄ります。自分で動かすと止まります">視点おまかせ</button><div id="cams"></div><select id="cam-sel" aria-label="視点を選ぶ"></select></div>
         <div class="row"><button type="button" id="t-duo" aria-pressed="false">敵味方の色</button><button type="button" id="disp-btn" popovertarget="disp">表示<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></button></div>
       </div>
       <div class="ov" id="bottom">
@@ -302,6 +350,7 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
     <div id="gutter" role="separator" tabindex="0" aria-orientation="vertical" aria-label="3Dと配信の境目" title="ドラッグで幅を変えられます（ダブルクリックで戻す）"></div>
     <section id="vids">
       <h2>配信<select id="tempo" hidden aria-label="切り替わる早さ" title="切り替わる早さ"></select></h2>
+      <div id="vctl"></div>
       <div id="videos"></div>
       <div id="addwin" hidden></div>
       <div class="sync" id="sync-note"></div>
@@ -317,6 +366,7 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
     <div id="track"><div id="marks"></div><input id="slider" type="range" min="0" max="1" step="0.1" aria-label="時刻"><div id="ticks"></div></div>
     <div id="tread"></div>
   </footer>
+  <div id="tabs" role="group" aria-label="3Dと一緒に出すもの"><button type="button" data-tab="vids">配信</button><button type="button" data-tab="evs">出来事</button><button type="button" data-tab="left">名簿</button></div>
   <div id="disp" popover aria-label="3Dに表示するもの">
     <button type="button" id="t-trail" class="on" aria-pressed="true">軌跡</button>
     <button type="button" id="t-stem" class="on" aria-pressed="true">高さ線</button>
@@ -330,13 +380,13 @@ dialog p,dialog li{font-size:13px;line-height:1.75;color:#d6d6d2}dialog p{margin
   <div id="help" popover aria-label="操作">
     <dl>
       <dt>ドラッグ</dt><dd>つかんだ所を中心に回す</dd>
-      <dt>右ドラッグ</dt><dd>動かす（Shift＋ドラッグでも）</dd>
+      <dt>右ドラッグ・2本指</dt><dd>動かす（Shift＋ドラッグでも）</dd>
       <dt>ホイール・ピンチ</dt><dd>カーソルの所へ寄る・離れる</dd>
       <dt>人や名札を押す</dt><dd>選んで追いかける。もう一度押すか、何もない所か、Escでやめる</dd>
       <dt>選んだ人の配信</dt><dd>下のボタンで、同じ画面の窓に出す。おまかせのときは、その人に固定</dd>
       <dt>出来事を押す</dt><dd>その3秒前へ飛ぶ。倒した人・倒れた人の名前を押すと、その人を追いかける</dd>
       <dt>枠のある名札</dt><dd>いま配信の窓に映っている人</dd>
-      <dt>配信の映像を押す</dt><dd>3Dと全部の配信を、まとめて再生・停止</dd>
+      <dt>配信の映像を押す</dt><dd>3Dと全部の配信を、まとめて再生・停止。スマホでは、その窓を大きくする（もう一度で戻す）</dd>
       <dt>スペース</dt><dd>再生・停止</dd>
       <dt>← →</dt><dd>5秒ずつ動かす。Shiftを押しながらで30秒</dd>
       <dt>離れて見たとき</dt><dd>× ダウン　＋ 病院　■ 逮捕</dd>

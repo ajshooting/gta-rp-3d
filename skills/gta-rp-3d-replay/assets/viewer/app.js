@@ -34,6 +34,10 @@ const MODE_JA = { heli: 'ヘリ', foot: '徒歩', lying: '倒れている', boat
 const ico = (n) => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`; // 絵は index.html の symbol
 const SHORT = { down: 'ダウン', dead: '死亡', hospital: '病院', arrested: '逮捕' };
 
+// COMPACT：スマホ・タブレットの置き方（index.html の @media と同じ幅）。QUIET：指で使う端末。音を出したままだと配信が始まらない（iPhone）ので、消音で始める
+const COMPACT = matchMedia('(max-width:1150px)'), LAND = matchMedia('(orientation:landscape)'), QUIET = matchMedia('(pointer:coarse)').matches;
+if (/iP(hone|od)/.test(navigator.userAgent)) document.querySelector('meta[name=viewport]').content += ',maximum-scale=1'; // iPhone は、一覧から選ぶたびに画面が拡大されるので止める（指での拡大はできる）
+
 const state = { t: SCENE.focus, playing: false, speed: 4, sel: null, follow: false, trail: true, stem: true, big: true, duo: false, night: !!SCENE.sky, cut: false, clear: true, under: !!HOLE, auto: true };
 
 // ---------------------------------------------------------------- renderer / scene
@@ -1017,7 +1021,7 @@ function spot(it, busy, leads, soft, B, o) {
 // 縮小したら、枠も線もない小さな色文字にする。1m が何画素に見えるか（真ん中の人の値）で画面全体をまとめて切り替える。
 // 全体が縮小中でも手前の人は普通の名札のまま、全体が普通でもごく遠い人は小さくする。入る値と戻る値をずらして、境目のちらつきを防ぐ
 const MINI_IN = 0.55, MINI_OUT = 0.65; let zoomedOut = false;
-const isMini = (ppm, was) => ppm * (was ? 0.87 : 1) < (zoomedOut ? 1 : 0.36);
+const isMini = (ppm, was) => ppm * (was ? 0.87 : 1) < (view.clientWidth < 520 ? 2.2 : zoomedOut ? 1 : 0.36); // スマホの幅では、かなり寄るまで小さな文字のまま
 const PLACE_ORDER = ['yacht', ...(PLACES.labels || []).map((p) => p.id)]; // 簡易表示で残す地名（重なったら PLACES.labels の後ろのものから消す）
 let uiRects = [], uiAt = 0;
 // 地名：遠いときは小さな文字だけにし、重なるものは出さない。残した地名の場所は、人の名前に空けておく
@@ -1276,10 +1280,10 @@ function renderEvents() {
   $('marks').innerHTML = EVENTS.map((e, n) => `<span class="k-${e.type}" data-n="${n}" title="${esc([fmt(e.t), e.sides.map((id) => sideOf(id)[1]).join('と'), e.title].filter(Boolean).join(' '))}" style="left:${((e.t - SCENE.start) / span * 100).toFixed(2)}%${e.sides.length ? `;--a:${sideOf(e.sides[0])[3]};--b:${sideOf(e.sides.at(-1))[3]}` : ''}"></span>`).join('');
   let ticks = '';
   const stepT = span > 1800 ? 300 : 120;
-  for (let t = SCENE.start; t <= SCENE.end; t += stepT) ticks += `<span${Math.round((t - SCENE.start) / stepT) % 2 ? ' class=o' : ''} style="left:${((t - SCENE.start) / span * 100).toFixed(2)}%">${fmt(t).slice(0, 5)}</span>`;
+  for (let t = SCENE.start; t <= SCENE.end; t += stepT) ticks += `<span${[' ', ' class=o', ' class=p', ' class=o'][Math.round((t - SCENE.start) / stepT) % 4]} style="left:${((t - SCENE.start) / span * 100).toFixed(2)}%">${fmt(t).slice(0, 5)}</span>`;
   $('ticks').innerHTML = ticks;
 }
-let lastEvt = -1;
+let lastEvt = -1, evtHeld = -1e9;
 const PLACE_RX = new RegExp([...new Set((PLACES.labels || []).map((p) => esc(p.name.replace(/（.*）$/, ''))))].sort((x, y) => y.length - x.length).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)', 'g');
 const phaseHtml = (s) => esc(s).replace(PLACE_RX, '<em>$&</em>'); // 場所の名前は、3Dの地名と同じ色にする
 function updateEvents() {
@@ -1291,7 +1295,7 @@ function updateEvents() {
     if (el) { // 「いま」の出来事が見える所まで、一覧の中だけを送る
       el.classList.add('now');
       const box = $('events'), b = box.getBoundingClientRect(), c = el.getBoundingClientRect();
-      if (!box.matches(':hover') && (c.top < b.top || c.bottom > b.bottom)) box.scrollTop += c.top - b.top - (b.height - c.height) / 2;
+      if (!(QUIET ? performance.now() - evtHeld < 8000 : box.matches(':hover')) && (c.top < b.top || c.bottom > b.bottom)) box.scrollTop += c.top - b.top - (b.height - c.height) / 2;
     }
     lastEvt = cur;
   }
@@ -1302,7 +1306,7 @@ function updateEvents() {
 
 // ---------------------------------------------------------------- UI: 配信の窓（4つまで）
 const NSLOT = 4, WATCH = ACTORS.filter((a) => a.vod && !a.vod.locked);
-const newSlot = () => ({ actor: null, player: null, lastSeek: 0, lastCmd: 0, startAt: 0, vt: null, vtAt: 0, lead: 0.7, sought: null, learn: false, raw: false, muted: false, host: null, next: null, isNext: false, pinned: false, since: 0, moved: true });
+const newSlot = () => ({ actor: null, player: null, lastSeek: 0, lastCmd: 0, startAt: 0, vt: null, vtAt: 0, lead: 0.7, sought: null, learn: false, raw: false, muted: QUIET, host: null, next: null, isNext: false, pinned: false, since: 0, moved: true });
 const slots = Array.from({ length: NSLOT }, newSlot);
 const slotBox = (n) => $('videos').children[n];
 const filled = () => slots.filter((s) => s.actor);
@@ -1314,7 +1318,7 @@ const pickerHtml = (cur, label) => `<select class="who" aria-label="${label}">${
 const barHtml = (a) => `<span class="dot" style="background:${a.css}"></span>${pickerHtml(a.id, '見る人を切り替える')}${EMBED
   ? '<button type="button" data-act="mute"></button><button type="button" data-act="solo" title="この窓の音だけにする（もう一度で全部の音を出す）">音だけ</button><button type="button" data-act="raw" title="YouTube / Twitch の画面を直接クリックできるようにします（広告や年齢確認が出たとき）">操作</button><button type="button" data-act="pin"></button>' : ''}<button type="button" data-act="close" aria-label="${esc(a.name)}の窓を閉じる" title="閉じる">${ico('x')}</button>`;
 function frameSlot(n) { // 陣営の色を枠につける
-  const s = slots[n], box = slotBox(n); box.className = 'slot' + (s.actor ? '' : ' vacant');
+  const s = slots[n], box = slotBox(n); box.className = 'slot' + (s.actor ? '' : ' vacant') + (COMPACT.matches && layout.big === n ? ' wide' : '');
   if (s.actor) { box.dataset.team = s.actor.team; box.style.setProperty('--tc', teamColor(s.actor)); } else delete box.dataset.team;
 }
 function openPlayer(s, startSec, opt) {
@@ -1369,20 +1373,23 @@ const vodSay = (id) => { // その人の配信が出ているか（おまかせ�
 };
 function refreshSlots() {
   const n = filled().length, free = slots.findIndex((s) => !s.actor);
-  slots.forEach((s, k) => { slotBox(k).hidden = !s.actor && !(mode.v === 'hand' && k === free && (n === 0 || n === 3)); paintSlot(k); });
-  $('addwin').hidden = mode.v !== 'hand' || !(n === 1 || n === 2); if (!$('addwin').hidden) $('addwin').innerHTML = pickerHtml('', 'もう1つ並べる');
+  const more = COMPACT.matches ? 3 : 2; // 「もう1つ並べる」を出すのは何窓までか。狭い画面では、空の窓は出さない
+  slots.forEach((s, k) => { slotBox(k).hidden = !s.actor && !(mode.v === 'hand' && k === free && (n === 0 || (n === 3 && more < 3))); paintSlot(k); });
+  $('addwin').hidden = mode.v !== 'hand' || n < 1 || n > more; if (!$('addwin').hidden) $('addwin').innerHTML = pickerHtml('', 'もう1つ並べる');
   document.querySelectorAll('[data-vod]').forEach((b) => {
     const [on, say] = vodSay(b.dataset.vod), small = b.classList.contains('ib');
     b.classList.toggle('on', on); if (small) { put(b, ico(on ? 'winon' : 'win')); b.setAttribute('aria-label', `${b.dataset.nm}：${say}`); } else b.textContent = say; b.disabled = mode.v === 'hand' && !on && n >= NSLOT;
     b.title = b.disabled ? '4つとも使っています。窓の名前から切り替えられます' : small ? say : '';
   });
   $('main').classList.toggle('hasvid', n > 0);
-  if (n >= 3 && layout.mode === 'std' && !layout.chosen) setLayout('half'); else fitVideos();
+  if (n >= 3 && layout.mode === 'std' && !layout.chosen && !COMPACT.matches) setLayout('half'); else fitVideos();
 }
 function putActor(n, id) {
   const a = WATCH.find((x) => x.id === id) || null, dup = a ? slots.findIndex((s, k) => k !== n && s.actor === a) : -1;
   if (dup >= 0) { slots[dup].actor = null; slots[dup].pinned = false; renderSlot(dup); }
-  slots[n].actor = a; slots[n].muted = a ? filled().some(isSolo) : false; renderSlot(n); refreshSlots();
+  slots[n].actor = a; slots[n].muted = QUIET || (!!a && filled().some(isSolo));
+  if (a && COMPACT.matches && layout.tiny) { if (a.vod.platform === 'twitch') layout.big = n; else if (layout.big === n) layout.big = null; } // Twitch は、小さいと止まるので大きく出す
+  renderSlot(n); refreshSlots();
   if (a && EMBED && state.speed !== 1) setSpeed(1);
 }
 
@@ -1412,16 +1419,23 @@ function setMode(v) {
 const planTeams = () => { // 「上がA、下がB。」：台本が2陣営2窓ずつのときだけ書く
   const L = PLAN[mode.tempo].map((l) => l[0]), nm = (id) => (TEAMS.find((t) => t[0] === id) || [])[1]; return L.length === 4 && L[0] === L[1] && L[2] === L[3] && L[0] !== L[2] ? `上が${nm(L[0])}、下が${nm(L[2])}。` : '';
 };
-// 固定した窓と同じ人・同じ持ち場の味方が来る番なら、代わりに、固定した窓に出るはずだった人を出す（台本では、味方の2窓が別の場所になっているので）
-const planMemo = new Map();
+// 台本どおりに出せないときは、代わりの人を出す。
+// ①固定した窓と同じ人・同じ持ち場の味方が来る番：固定した窓に出るはずだった人（台本では、味方の2窓が別の場所になっているので）
+// ②窓が小さい画面で、Twitch の人の番：同じ陣営の YouTube の人のうち、いちばん長く同じ持ち場にいる人（Twitch は小さいと止まるので）
+const planMemo = new Map(), isTw = (id) => WATCH.find((a) => a.id === id)?.vod.platform === 'twitch';
 function planned(P, n, i) {
-  const L = P[n], id = L[i][1], pins = slots.map((s, k) => [s, k]).filter(([s, k]) => s.pinned && s.actor && k !== n && P[k] && P[k][0] === L[0] && s.actor.team === L[0]); if (!pins.length) return id;
-  const key = [mode.tempo, n, i, ...pins.map(([s, k]) => k + s.actor.id)].join(); if (planMemo.has(key)) return planMemo.get(key);
+  const L = P[n], id = L[i][1], pins = slots.map((s, k) => [s, k]).filter(([s, k]) => s.pinned && s.actor && k !== n && P[k] && P[k][0] === L[0] && s.actor.team === L[0]), small = COMPACT.matches && layout.tiny, tw = small && isTw(id);
+  if (!pins.length && !small) return id;
+  const key = [mode.tempo, n, i, small, ...pins.map(([s, k]) => k + s.actor.id)].join(); if (planMemo.has(key)) return planMemo.get(key);
   const t0 = L[i][0], t1 = L[i + 1] ? L[i + 1][0] : SCENE.end, up = (p) => p && p.state === 'alive' && p.mode !== 'gap';
   const part = (x, ok) => { const a = ACTORS.find((q) => q.id === x); let c = 0, m = 0; for (let t = t0 + 1; t < t1; t += 4) { m++; if (ok(actorAt(a, t), t)) c++; } return c / m; }; // その区切りのうち、ok な時間の割合
-  const clash = (x) => pins.some(([s]) => s.actor.id === x || part(x, (p, t) => { const q = actorAt(s.actor, t); return up(p) && up(q) && samePost(p, q) >= 0.5; }) > 0.5);
+  const near = (x, a) => part(x, (p, t) => { const q = actorAt(a, t); return up(p) && up(q) && samePost(p, q) >= 0.5; });
+  const other = new Set(); if (small) P.forEach((M, k) => { if (k !== n) for (let j = 1; j < M.length; j++) if (M[j][0] < t1 && (M[j + 1] ? M[j + 1][0] : SCENE.end) > t0) { other.add(M[j][1]); if (k < n) other.add(planned(P, k, j)); } }); // 同じ時間に、ほかの窓に出る人（代わりの人も）
+  const clash = (x) => (small && isTw(x)) || other.has(x) || pins.some(([s]) => s.actor.id === x || near(x, s.actor) > 0.5);
   const len = {}; for (const [, k] of pins) for (let j = 1; j < P[k].length; j++) { const d = Math.min(t1, P[k][j + 1] ? P[k][j + 1][0] : SCENE.end) - Math.max(t0, P[k][j][0]); if (d > 0) len[P[k][j][1]] = (len[P[k][j][1]] || 0) + d; }
-  const to = !clash(id) ? id : [...Object.keys(len).sort((a, b) => len[b] - len[a]), ...WATCH.filter((a) => a.team === L[0]).map((a) => a.id)].find((x) => !clash(x) && part(x, up) > 0.8) || id; planMemo.set(key, to); return to;
+  if (tw) { const me = WATCH.find((a) => a.id === id); for (const a of WATCH) if (a.team === L[0] && !clash(a.id)) len[a.id] = (len[a.id] || 0) + near(a.id, me) * (t1 - t0) + 0.01; }
+  const all = [...Object.keys(len).sort((a, b) => len[b] - len[a]), ...WATCH.filter((a) => a.team === L[0]).map((a) => a.id)].filter((x) => !clash(x)), ok = (v) => all.find((x) => part(x, up) > v);
+  const to = !clash(id) ? id : ok(0.8) || (tw && ok(0.4)) || id; planMemo.set(key, to); return to;
 }
 function autoStep(now) {
   if (mode.v !== 'auto') return;
@@ -1436,7 +1450,7 @@ function autoStep(now) {
     const id = planned(P, n, i), nx = L[i + 1] && [L[i + 1][0], planned(P, n, i + 1)], shown = (x) => slots.some((q, k) => k !== n && q.actor && q.actor.id === x);
     if (!s.actor || (s.actor.id !== id && !(nx && s.actor.id === nx[1] && nx[0] - t < 9))) { // 次の人がもう映っていてよいのは、切り替えの直前だけ（上の cold）
       if (shown(id) || (!cold && s.actor && now - s.since < 8000)) return; // 固定した窓と同じ人は出さない。出したばかりなら待つ
-      if (s.next && s.next.actor.id === id) swapNext(n); else if (cold || !s.actor || !state.playing || !s.next) { s.actor = WATCH.find((x) => x.id === id); s.muted = s.actor ? s.muted : false; renderSlot(n); refreshSlots(); }
+      if (s.next && s.next.actor.id === id) swapNext(n); else if (cold || !s.actor || !state.playing || !s.next) { s.actor = WATCH.find((x) => x.id === id); s.muted = s.actor ? s.muted : QUIET; renderSlot(n); refreshSlots(); }
     } else if (nx && state.playing && s.actor.id !== nx[1] && !s.next && !shown(nx[1])) {
       const a = WATCH.find((x) => x.id === nx[1]); if (a && nx[0] - t < (PRE[a.vod.platform] || 12)) prepNext(n, a, nx[0]);
     }
@@ -1461,7 +1475,11 @@ function swapNext(n) {
 
 // ---- 名前の上の配信。人の動きに合わせて動き、ほかの配信や画面の部品とは重ならないように押し合う（Twitch は半分隠れると止まる）
 const floats = new Map(), fl = { ids: new Set(WATCH.map((a) => a.id)), vol: 0.5, size: null, w: 92, at: 0, seq: 0, main: new Set(), mainAt: 0 };
-function openFloats() { buildPicker(); syncFloats(); }
+function openFloats() {
+  buildPicker();
+  if (COMPACT.matches && layout.tiny && !fl.few) { fl.few = true; findMain(state.t); const yt = WATCH.filter((a) => !isTw(a.id)); fl.ids = new Set([...yt.filter((a) => fl.main.has(a.id)), ...yt].slice(0, 6).map((a) => a.id)); } // スマホでは、見どころの6人から始める
+  syncFloats();
+}
 function closeFloats() { for (const id of [...floats.keys()]) dropFloat(id); const p = $('fpick'); if (p.matches(':popover-open')) p.hidePopover(); }
 function dropFloat(id) { const f = floats.get(id); if (!f) return; if (f.player) f.player.destroy(); f.el.remove(); f.line.remove(); floats.delete(id); actorObjs.get(id).lb.hide = false; }
 function syncFloats() { // 選んだ人に合わせて足し引きする。枠は先に全部置いて、中の配信は少しずつ読み込む
@@ -1471,7 +1489,7 @@ function syncFloats() { // 選んだ人に合わせて足し引きする。枠�
   document.querySelectorAll('#fpick input').forEach((x) => { x.checked = fl.ids.has(x.value); });
 }
 // 大きさは3段階：2 見どころの人（大きめ） / 1 ふだん / 0 倒れて5秒たった人（ごく小さく）。選んだ人はいつも 2
-const autoSize = () => { const n = fl.ids.size; return Math.round((n <= 3 ? 200 : n <= 6 ? 160 : n <= 12 ? 120 : 92) * clamp(view.clientWidth / 1400, 0.8, 1.25)); };
+const autoSize = () => { const n = fl.ids.size; return COMPACT.matches && layout.tiny ? 80 : Math.round((n <= 3 ? 200 : n <= 6 ? 160 : n <= 12 ? 120 : 92) * clamp(view.clientWidth / 1400, 0.8, 1.25)); };
 function findMain(t) { // 見どころの人：おまかせの台本でいま映る人と、もうすぐ（または直前に）倒す・倒れる人
   fl.main.clear(); if (PLAN) for (const L of PLAN[mode.tempo]) { let i = 1; while (i + 1 < L.length && L[i + 1][0] <= t) i++; fl.main.add(L[i][1]); }
   for (const e of EVENTS) if (e.type !== 'info' && e.t > t - 5 && e.t < t + 8) for (const id of [...(e.actors || []), ...e.kills.flatMap((k) => k.by)]) fl.main.add(id);
@@ -1504,7 +1522,7 @@ function placeFloats(now, W2, H2) {
   const leads = [], done = [];
   for (const f of floats.values()) if (!f.here) f.want = f.wait = false;
   for (const f of list) {
-    f.wait = false;
+    f.wait = false; if (f.tw && COMPACT.matches && layout.tiny) { f.want = false; f.wait = true; f.retry = 0; continue; }
     if (f.tw && state.sel !== f.actor.id) { const s = f.w * f.h; if (!f.rank || (!few && (f.rank < 2 || f.w > W2 * 0.4 || (twArea && twArea + s > all * 0.12)))) { f.want = false; f.wait = true; f.retry = 0; continue; } }
     if (f.off && now < (f.retry || 0)) { f.want = false; continue; }
     const gx = clamp(f.sx, 0, W2), gy = clamp(f.sy, 0, H2), kept = f.tx != null && f.was === f.out; // 視点が動いても、その人とのずれ方をなるべく変えない。画面の外の人は、端で動かさずに待たせる
@@ -1557,7 +1575,7 @@ function layoutFloats(now, dt) {
     if (f.out) { const a = Math.round((Math.atan2(f.sy - f.y, f.sx - f.x) * 180 / Math.PI) / 15) * 15; if (a !== f.ang) { f.ang = a; f.el.style.setProperty('--a', a + 'deg'); } }
     else { const [ex, ey] = nearOn(f.x, f.y, dw, dh, f.sx, f.sy); f.line.setAttribute('x1', ex.toFixed(1)); f.line.setAttribute('y1', ey.toFixed(1)); f.line.setAttribute('x2', f.sx.toFixed(1)); f.line.setAttribute('y2', f.sy.toFixed(1)); }
   }
-  const msg = [wait && `Twitchの${wait}人は、見どころで出ます`, hid && `入りきらない${hid}人は休み中`].filter(Boolean).join(' ・ '); if ($('fnote').textContent !== msg) $('fnote').textContent = msg;
+  const msg = [wait && `Twitchの${wait}人は、${COMPACT.matches && layout.tiny ? 'この幅では出せません' : '見どころで出ます'}`, hid && `入りきらない${hid}人は休み中`].filter(Boolean).join(' ・ '); if ($('fnote').textContent !== msg) $('fnote').textContent = msg;
 }
 function buildPicker() {
   const box = $('fpick'); if (box.childElementCount) return;
@@ -1594,12 +1612,13 @@ function toggleVod(id) {
 
 // 画面下の「選択中」バーから。4つとも使っていたら、いちばん前に開いた窓と入れ替える
 function seeVod(id) {
+  if (COMPACT.matches && !vodSay(id)[0]) setTab('vids');
   if (mode.v === 'hand' && filled().length >= NSLOT && !vodSay(id)[0]) putActor(slots.reduce((m, s, k) => (s.since < slots[m].since ? k : m), 0), id); else toggleVod(id);
   updateSelBar();
 }
 
 // ---- 画面の分け方：std 3D中心 / half 半分ずつ / big 配信中心。境目はドラッグでも動かせる
-const layout = { mode: 'std', list: true, width: null, chosen: false };
+const layout = { mode: 'std', list: true, width: null, chosen: false, tab: 'vids', big: null, tiny: false, w: [] }; // tab から後ろは狭い画面用：下に出している物、大きくした窓、窓が Twitch には小さすぎるか、窓ごとの横幅
 function applyLayout() {
   if (mode.v === 'float') { $('main').classList.toggle('nolist', !layout.list); $('l-list').classList.toggle('on', layout.list); $('l-list').setAttribute('aria-pressed', layout.list); return; }
   const m = $('main'); m.classList.toggle('nolist', !layout.list);
@@ -1617,28 +1636,65 @@ function dragWidth(px) {
 // Twitch は横300pxより小さいと再生が止まるので、TILE を下回らせない
 const TILE = 304;
 function fitVideos() {
+  if (COMPACT.matches) { fitCompact(); return; }
   if (mode.v === 'float') return;
   // 「3D中心」で3窓以上なら、3Dの下に横一列。横一列が入らない幅では「半分ずつ」と同じ置き方にする
-  const m = $('main'), many = filled().length >= 3, wide = !matchMedia('(max-width:1150px)').matches;
-  const strip = wide && many && layout.mode === 'std' && m.clientWidth >= 4 * TILE + 48, half = layout.mode === 'half' || (wide && many && layout.mode === 'std' && !strip);
+  const m = $('main'), many = filled().length >= 3;
+  const strip = many && layout.mode === 'std' && m.clientWidth >= 4 * TILE + 48, half = layout.mode === 'half' || (many && layout.mode === 'std' && !strip);
   m.classList.toggle('strip', strip); m.classList.toggle('many', many);
   m.classList.toggle('half', half); m.classList.toggle('big', layout.mode === 'big'); m.classList.toggle('std', layout.mode === 'std' && !half);
   const box = $('videos'), n = [...box.children].filter((x) => !x.hidden).length; if (!n) return;
-  const narrow = matchMedia('(max-width:1150px)').matches, W = box.clientWidth, G = 8, BAR = 34;
+  const W = box.clientWidth, G = 8, BAR = 34;
   const px = (x, k) => parseFloat(getComputedStyle(x)[k]) || 0, vb = $('vids');
   const head = px(vb, 'paddingTop') + px(vb, 'paddingBottom') + [...vb.children].reduce((q, x) => q + (x === box || x.hidden ? 0 : x.offsetHeight + px(x, 'marginTop') + px(x, 'marginBottom')), 0);
-  // 縦に積む狭い画面でも、スクロールせずに全部の窓が見える大きさにする（Twitch は画面の外にはみ出すと止まる）
-  const H = narrow ? innerHeight - document.querySelector('header').offsetHeight - document.querySelector('footer').offsetHeight - $('stage').offsetHeight - head - 6 : strip ? m.clientHeight * 0.38 - head : m.clientHeight - head - (layout.mode === 'big' ? 0 : 110);
+  const H = strip ? m.clientHeight * 0.38 - head : m.clientHeight - head - (layout.mode === 'big' ? 0 : 110);
   let best = null;
   for (const c of strip ? [n] : n === 1 ? [1] : [1, 2]) {
-    if (narrow && c === 1 && n > 1 && W >= 2 * TILE + G) continue;
     if (c === 2 && W < 2 * TILE + G) continue;
     const r = Math.ceil(n / c), w = Math.min((W - G * (c - 1)) / c, ((H - G * (r - 1)) / r - BAR) * 16 / 9);
     if (!best || w > best.w + 1) best = { c, w };
   }
   box.style.setProperty('--cols', best.c); box.style.setProperty('--tw', Math.max(Math.min(W, TILE), Math.floor(Math.min(W, best.w))) + 'px');
 }
+// ---- 狭い画面（COMPACT）：1画面に収める。配信は小さく並べ、押した1つだけを大きくする。一覧を出している間は、1列の小さな帯にして残す
+function fitCompact() {
+  const app = $('app'), box = $('videos'), open = layout.tab === 'vids', land = LAND.matches, G = 4, BAR = 32, LOW = 20, on = slots.map((_, n) => n).filter((n) => !slotBox(n).hidden), n = on.length;
+  $('main').classList.remove('strip', 'half', 'big'); $('main').classList.toggle('many', filled().length > 1);
+  if (layout.big != null && !slots[layout.big].actor) layout.big = null;
+  $('main').classList.toggle('zoomed', open && (!land || innerHeight < 500) && n > 1 && layout.big != null); // 1つを大きくしている間は、見かたの切り替えをしまって、3Dに場所を残す
+  const all = $('vids').clientWidth || layout.all || innerWidth, W = all - 4; layout.all = all; layout.tiny = W < 2 * TILE + G;
+  const big = !open ? null : n === 1 && filled().length ? on[0] : layout.big, rest = n - (big != null), cols = Math.max(1, !open ? n : big != null ? rest : Math.min(2, n));
+  const room = app.clientHeight - $('vctl').offsetHeight - 4 - (land ? 80 : 136 + Math.max(190, app.clientHeight * 0.36)); // 縦のときは、3Dに高さの36%を残す
+  let w = (W - G * (cols - 1)) / cols, bw = 0;
+  if (!open) w = Math.min(w, 150); else if (big != null) bw = clamp((room - (rest ? w * 9 / 16 + LOW + G : 0) - BAR) * 16 / 9, Math.min(TILE, W), W);
+  else { const r = Math.ceil(n / cols); w = clamp(((room - G * (r - 1)) / r - LOW) * 16 / 9, Math.min(layout.tiny ? 130 : TILE, w), w); }
+  box.style.setProperty('--cols', cols); box.style.setProperty('--tw', Math.floor(w) + 'px'); box.style.setProperty('--bw', Math.floor(bw) + 'px');
+  slots.forEach((_, k) => { slotBox(k).classList.toggle('wide', k === big); layout.w[k] = land && layout.tab === 'none' ? 0 : k === big ? bw : w; });
+}
+// 小さすぎて動かない窓・隠れている窓を休ませ、出したときに合わせ直す
+function restSlots(now) {
+  slots.forEach((s, n) => {
+    const off = !!s.actor && COMPACT.matches && (!layout.w[n] || (s.actor.vod.platform === 'twitch' && layout.w[n] < 300)), box = slotBox(n);
+    if (box.classList.contains('off') !== off) box.classList.toggle('off', off);
+    if (off !== !!s.off) { s.off = off; s.startAt = s.vtAt = now; s.lastSeek = s.lastCmd = 0; }
+    if (off && s.player && s.player.ready && now - s.lastCmd > 1000 && s.player.playing()) { s.lastCmd = now; s.player.release(); s.player.pause(); }
+  });
+}
+function setTab(t) {
+  layout.tab = t; $('app').dataset.tab = t; document.querySelectorAll('[data-tab]').forEach((b) => { if (b !== $('app')) { b.classList.toggle('on', b.dataset.tab === t); b.setAttribute('aria-pressed', b.dataset.tab === t); } });
+  fitVideos(); if (t === 'evs') { lastEvt = -1; evtHeld = -1e9; updateEvents(); } else if (t === 'left' && state.sel) revealCard(state.sel);
+}
+// 狭い画面では、見かたの切り替えなどを、使う場所の近くへ移す。広い画面に戻ったら、元の場所へ戻す
+const HOMES = [['modes', 'vctl'], ['tempo', 'vctl'], ['addwin', 'vctl'], ['fbar', 'vctl'], ['speed', 'disp']].map(([id, to]) => { const mark = document.createComment(id); $(id).before(mark); return [id, to, mark]; });
+function arrange() {
+  for (const [id, to, mark] of HOMES) if (!COMPACT.matches) mark.after($(id)); else if (id === 'speed') $(to).prepend($(id)); else $(to).append($(id));
+  if (COMPACT.matches) fitVideos(); else { slots.forEach((q, n) => { q.off = false; slotBox(n).classList.remove('wide', 'off'); }); applyLayout(); }
+  if ($('videos').childElementCount) refreshSlots();
+}
 function bindLayout() {
+  $('tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) setTab(layout.tab === b.dataset.tab ? 'none' : b.dataset.tab); });
+  setTab(EMBED && WATCH.length ? 'vids' : 'evs'); arrange(); for (const q of [COMPACT, LAND]) q.addEventListener('change', arrange);
+  $('events').addEventListener('pointerdown', () => { evtHeld = performance.now(); }, { passive: true }); $('events').addEventListener('scroll', () => { if (evtHeld > performance.now() - 8000) evtHeld = performance.now(); }, { passive: true });
   document.querySelectorAll('[data-layout]').forEach((b) => b.addEventListener('click', () => { layout.chosen = true; setLayout(b.dataset.layout); }));
   bindModes();
   $('l-list').addEventListener('click', () => { layout.list = !layout.list; applyLayout(); });
@@ -1648,7 +1704,7 @@ function bindLayout() {
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) g.addEventListener(k, () => document.body.classList.remove('sizing'));
   g.addEventListener('dblclick', () => setLayout(layout.mode));
   g.addEventListener('keydown', (e) => { const d = { ArrowLeft: 40, ArrowRight: -40 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); dragWidth($('vids').offsetWidth + d); } });
-  new ResizeObserver(fitVideos).observe($('main'));
+  const ro = new ResizeObserver(fitVideos); ro.observe($('main')); ro.observe($('app'));
   for (const id of ['videos', 'addwin']) $(id).addEventListener('change', (e) => {
     const sel = e.target.closest('.who'); if (!sel || !sel.value) return; sel.blur();
     const n = id === 'videos' ? [...$('videos').children].indexOf(sel.closest('.slot')) : slots.findIndex((s) => !s.actor);
@@ -1657,10 +1713,15 @@ function bindLayout() {
   $('videos').addEventListener('click', (e) => {
     const box = e.target.closest('.slot'); if (!box) return;
     const n = [...$('videos').children].indexOf(box), s = slots[n], b = e.target.closest('[data-act]');
-    if (!b) { if (e.target.closest('.vp') && !s.raw) togglePlay(); return; }
+    if (!b) {
+      if (COMPACT.matches && layout.tab !== 'vids') setTab('vids');
+      else if (COMPACT.matches && filled().length > 1) { if (e.target.closest('.body') && !e.target.closest('a')) { layout.big = layout.big === n ? null : n; fitVideos(); } }
+      else if (e.target.closest('.vp') && !s.raw) togglePlay();
+      return;
+    }
     if (b.dataset.act === 'close') putActor(n, null);
     else if (b.dataset.act === 'pin') { s.pinned = !s.pinned; if (s.pinned) dropNext(s); }
-    else if (b.dataset.act === 'mute') setMute(s, !s.muted);
+    else if (b.dataset.act === 'mute') { const m = !s.muted; if (QUIET && !m) for (const x of filled()) setMute(x, true); setMute(s, m); } // スマホでは、音を出すのは1窓だけ
     else if (b.dataset.act === 'solo') { const off = isSolo(s); for (const x of filled()) setMute(x, off ? false : x !== s); }
     else if (b.dataset.act === 'raw') { setRaw(s, s.raw ? false : 'user'); s.vtAt = performance.now(); }
     slots.forEach((_, k) => paintSlot(k));
@@ -1675,6 +1736,7 @@ function syncVideos(dtReal) {
     return false;
   }
   const now = performance.now(), run = state.playing && state.speed === 1;
+  if (COMPACT.matches) restSlots(now);
   const act = [...slots, ...slots.map((s) => s.next).filter((x) => x && x.roll), ...floats.values()].filter((s) => s.player && s.player.ready && !s.player.priming && !s.off);
   for (const s of act) {
     const v = s.player.time();
@@ -1756,6 +1818,7 @@ function bindUI() {
   });
   $('t-cut').hidden = !YACHT;
   document.querySelectorAll('[data-cam]').forEach((b) => b.addEventListener('click', () => camPreset(b.dataset.cam)));
+  $('cam-sel').addEventListener('change', (e) => { camPreset(e.target.value); e.target.selectedIndex = 0; e.target.blur(); });
   const tog = (id, key, fn) => $(id).addEventListener('click', () => { state[key] = !state[key]; $(id).classList.toggle('on', state[key]); $(id).setAttribute('aria-pressed', state[key]); fn && fn(); });
   $('sb-follow').addEventListener('click', () => (state.follow ? setFollow(false) : select(state.sel, true)));
   $('sb-see').addEventListener('click', () => seeVod(state.sel));
@@ -1783,7 +1846,7 @@ function bindUI() {
     else if (e.code === 'ArrowRight') { seek(state.t + (e.shiftKey ? 30 : 5)); }
     else if (e.code === 'ArrowLeft') { seek(state.t - (e.shiftKey ? 30 : 5)); }
   });
-  window.vcr = { seek, state, select, clearSelection, ctl, pick, places, camera, actorObjs, layoutLabels, frame: null, camPreset, setPlaying, slots, putActor, setLayout, layout, mode, setMode, setCam, auto, floats, fl, syncFloats, at: (id, t) => actorAt(ACTORS.find((a) => a.id === id), t), yacht: (t) => ({ ...yachtAt(t), h: yachtHeading(t) }) };
+  window.vcr = { seek, state, select, clearSelection, ctl, pick, places, camera, actorObjs, layoutLabels, frame: null, camPreset, setPlaying, slots, putActor, setLayout, layout, mode, setMode, setCam, auto, floats, fl, syncFloats, setTab, planned: (n, i) => planned(PLAN[mode.tempo], n, i), at: (id, t) => actorAt(ACTORS.find((a) => a.id === id), t), yacht: (t) => ({ ...yachtAt(t), h: yachtHeading(t) }) };
   $('mode-chip').hidden = EMBED; $('mode-chip').textContent = '配信は別のタブで開きます';
   // position-area に対応していないブラウザ（Firefox など）では、開いた面をボタンの下へ自分で置く
   if (!CSS.supports('position-area', 'block-end')) for (const [p, b] of [['disp', 'disp-btn'], ['help', 'help-btn']]) $(p).addEventListener('toggle', () => { const q = $(b).getBoundingClientRect(), s = $(p).style; s.top = q.bottom + 4 + 'px'; s.left = clamp(q.right - $(p).offsetWidth, 8, innerWidth - $(p).offsetWidth - 8) + 'px'; });
@@ -1852,6 +1915,7 @@ function applyLight() {
 function fillPage() {
   document.title = SCENE.title; $('ttl').innerHTML = `${esc(SCENE.title)}<small>${esc(SCENE.subtitle || '')}${NO_MAP ? '・地図データなし（地面はおおまか）' : FLAT ? '・街は簡略版' : ''}</small>`;
   $('cams').innerHTML = CAMERAS.map((c) => `<button type="button" data-cam="${esc(c.id)}">${esc(c.name)}</button>`).join('');
+  $('cam-sel').innerHTML = `<option value="" disabled selected hidden>視点を選ぶ</option>${CAMERAS.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}`;
   $('legend').innerHTML = (TEAMS.map(([, name, , color]) => `<span><i style="background:${esc(color)}"></i>${esc(name)}</span>`).join(''));
   $('about-body').innerHTML = (FLAT ? `<h3>街の表示について</h3>
 <p>いま出ている街は、公開用の簡略版です。道路・海・建物の輪郭は GTA5 の平面の地図から写し、画像とゲームの3Dの形は入れていません。建物の高さは、屋上に人が立っていた所はその高さに合わせ、ほかは真上から見た写真の影の長さから計算したおおよそです。坂は、車や人が通った所の高さからのおおまかな形です。下の説明にある「建物の形」「地面の高さ」「床の形」は、作った人が手元で見ている版のことです。</p>
