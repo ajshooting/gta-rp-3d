@@ -19,7 +19,7 @@ for (const [t, a] of L) {
 }
 if (cap) {
   const jobs = {}, times = {}; let n = 0; for (const [id, S] of Object.entries(want)) { const v = A.get(id).vod, T = [...S].sort((p, q) => p - q); times[id] = T; n += T.length; (jobs[v.id] ??= []).push({ name: `${id}-k`, j0: v.j0, times: T, sheets: { f: { crop: [0, 0, 1, 1], w: 640, cols: 8 } } }); }
-  const out = path.join(dir, 'build/cap'); fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'k_times.json'), JSON.stringify(times));
+  const out = path.join(dir, 'build/cap'); fs.mkdirSync(out, { recursive: true }); const kt = path.join(out, 'k_times.json'); fs.writeFileSync(kt, JSON.stringify({ ...(fs.existsSync(kt) ? JSON.parse(fs.readFileSync(kt)) : {}), ...times })); // 前に撮った人の時刻は残す
   fs.writeFileSync(path.join(out, 'downs.js'), fs.readFileSync(path.join(here, 'capture_inline.js'), 'utf8').trimEnd().replace(/'ok'$/, '') + `\nwindow.GJ=${JSON.stringify(jobs)};'ok'`);
   console.log(`${Object.keys(want).length}人 ${n}コマ → ${path.join(out, 'downs.js')}`); for (const id of Object.keys(want)) { const v = A.get(id).vod; console.log(`  ${id} ${A.get(id).name} ${v.platform} ${v.id}`); }
 }
