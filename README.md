@@ -1,8 +1,8 @@
 # GTA RP 3D再現
 
-[![メイズ銀行に警察が突入する場面の3D再現。車庫で次々に人が倒れる](docs/maze.gif)](https://ajshooting.github.io/gta-rp-3d/viewer/?scene=vcr-story/2026-12-25_0011_maze_paulownia-crane)
+[![宝石店強盗の3D再現。ヘリが飛ぶ街から店の中へ降りていき、警察の突入を見て、また空へ戻る](docs/jewelry.webp)](https://ajshooting.github.io/gta-rp-3d/viewer/?scene=vcr-story/2026-12-17_2020_jewelry_shenrir)
 
-VCR STORY のメイズ銀行強盗、警察が突入した 0:28:30 からの74秒（5倍速）。画像を押すと、この場面が開きます。
+VCR STORY の宝石店強盗、20:34 から3分間の早送り。屋上で見張りが倒れ、2人がバイクで逃げ、警察が店へ突入するところです。画像を押すと、この場面が開きます。
 
 GTA RP の事件を、関係者の配信から位置・高度・生死を測って、時刻どおりに動く3Dにしたものです。サーバーや犯罪の種類を選んで見られます。別のサーバー・別の事件も、同じ形で足せます。
 
