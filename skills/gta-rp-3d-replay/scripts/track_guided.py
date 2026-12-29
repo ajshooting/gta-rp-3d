@@ -15,8 +15,10 @@ for k in ("OPENBLAS_NUM_THREADS","VECLIB_MAXIMUM_THREADS","OMP_NUM_THREADS"): os
 import numpy as np,multiprocessing as mp
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import minimap
+from win import HOW
 from minimap import World,cells,hide,coarse,viterbi,VMAX
 G={}
+def load(g,style): G.update(g); minimap.STYLE=style  # 子が最初に1回呼ぶ。fork なら同じ物をさし直すだけ、spawn（Windows）なら地図と画像を受け取る
 def pk(cd,k,gap=45,low=.3):
     o=[]
     for q in cd:
@@ -90,8 +92,7 @@ def main():
             if i%3==0 and G['CS'][i] is not None: J.append((i,a.cams,0,0,0,2))
             continue
         if f and G['CS'][i] is not None: J.append((i,a.cams,*f,0))
-    mp.set_start_method('fork')
-    with mp.Pool(a.workers) as ex:
+    with mp.get_context(HOW).Pool(a.workers,load,(G,a.style)) as ex:
         add(ex.imap_unordered(look,J,4)); V=viterbi(C,st_)
         for rnd in range(5):      # 良いコマから前後へ
             J=[]

@@ -26,7 +26,7 @@ def clock_parse(s):
 
 def clock_read(C, tight=None):
     """時計の切り出しの列 → [clock_parse の結果 か None]。tight = 切り出しの中での文字の場所（割合の 左, 上, 右, 下）。半分も読めないときは、無線の一覧などが重なっているとみて「時:分」の所だけを強めて読む"""
-    from postal import read_text
+    from ocr import read_text
     def strict(c):
         for s, g in ((3, 0), (4, 1)) if c.shape[1] < 400 else ((2, 0), (3, 1)):
             b = cv2.resize(c, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
@@ -58,7 +58,7 @@ def clock_lag(R, day, add=0):
 
 def clock_find(R, C, day):
     """画面全体のコマ C（つもりの時刻 R）から、時計らしい文字を探す → [左, 上, 右, 下]（0〜100）。つもりの時刻に近い「時:分」だけを信じる"""
-    from postal import read_text
+    from ocr import read_text
     o = []
     for t, c in zip(R, C):
         f = 1920 / c.shape[1]; b = cv2.resize(c, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC); H, W = b.shape[:2]
@@ -112,7 +112,7 @@ def snap(C, g, aspect=1.38, tol=0.025, px=1.0, off=()):
 
 def count_codes(C, codes, n=6):
     """枠の中のコマから、一覧にある番地がいくつ読めるか（枠が合っているかの確かめ）"""
-    from postal import read_text
+    from ocr import read_text
     C = [C[i] for i in np.linspace(0, len(C) - 1, min(n, len(C))).round().astype(int)]; return sum(v in codes for c in C for v in re.findall(r"\d{4}", " ".join(q[0] for q in read_text(cv2.resize(c, None, fx=640 / c.shape[1], fy=640 / c.shape[1], interpolation=cv2.INTER_CUBIC)))))
 
 
@@ -131,7 +131,7 @@ def hud(C, codes=None, look=None, aspect=1.38, wide=(0.085, 0.26), top=8):
         if len(K) < top and all(iou(q, k) < 0.6 for k in K): K.append(q)
     n = [0] * len(K)
     if codes:
-        from postal import read_text
+        from ocr import read_text
         L = look or C; L = [L[i] for i in np.linspace(0, len(L) - 1, min(6, len(L))).round().astype(int)]
         for i, (_, x, y, x2, y2) in enumerate(K):
             for q in L:
@@ -170,7 +170,7 @@ def down_learn(C):
 
 def down_words(C, words):
     """倒れたときだけ出る言葉が、コマに書いてあるか → 似ぐあいの列（0〜1。0.6 以上でダウン中）。1文字の読み違いは許す（位置をそろえて、合う文字を数える）"""
-    from postal import read_text
+    from ocr import read_text
     like = lambda t, w: max(sum(p == q for p, q in zip(t[i:], w)) for i in range(max(1, len(t) - len(w) // 2))) / len(w); o = []; words = [w.replace(" ", "").lower() for w in words]
     for c in C:
         f = max(1, 700 / c.shape[1]); t = "".join(q[0] for q in read_text(cv2.resize(c, None, fx=f, fy=f, interpolation=cv2.INTER_CUBIC), lang=("ja-JP", "en-US"))).replace(" ", "").lower(); o.append(max(like(t, w) for w in words))

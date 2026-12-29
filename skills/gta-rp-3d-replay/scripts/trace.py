@@ -7,7 +7,7 @@ import math
 import cv2
 import numpy as np
 
-from minimap import AX, AY, BX, BY, CAM
+from minimap import AX, AY, BX, BY, CAM, PATCHES
 
 WT = np.array([1, 0.8], np.float32)  # 明るさ（道と建物の差）と、黄-青（高速・水・緑）
 
@@ -17,7 +17,10 @@ def feat(I, e):  # e = 細い黒い字を消す大きさ
     return cv2.GaussianBlur(np.stack([np.clip((r + g + b) / 3, 110, 235), np.clip((r + g) / 2 - b, -60, 60)], -1), (0, 0), 1.0)
 
 
-def world(atlas): M = feat(cv2.imread(atlas), 3); return M, cv2.GaussianBlur(M, (0, 0), 2.0)  # 細かい段の地図と、粗い段の（ぼかした）地図
+def world(atlas, patch="none"):  # 細かい段の地図と、粗い段の（ぼかした）地図。patch = サーバー独自の地形
+    M = cv2.imread(atlas)
+    if PATCHES[patch]: PATCHES[patch](M, lambda x, y: (int(AX * x + BX), int(AY * y + BY)), 1 / AX)
+    M = feat(M, 3); return M, cv2.GaussianBlur(M, (0, 0), 2.0)
 
 
 def usable(c, cam, hide):  # アイコン・計器の線・自分の印・左下の字・隠れている所を使わない

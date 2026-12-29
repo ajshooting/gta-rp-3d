@@ -13,6 +13,7 @@
 
 場面を足したら、場面のフォルダに map.flat.js を置いて、もう一度走らせる。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, base64, collections, concurrent.futures as cf, heapq, json, math, re, subprocess, time, urllib.request, zlib
 from pathlib import Path
 
@@ -141,7 +142,9 @@ def tops(S, hz):
     F, A = [], []
     for s in S:
         q = np.array([k[2:] for a in s["keys"] for k in a if k[1] in ("foot", "lying")]).reshape(-1, 3); q = q[(q[:, 2] > hz(q[:, 0], q[:, 1]) + 2.5) & ~inside(s, q)]
-        if len(q): F.append(q[np.array([len(v) for v in cKDTree(q * [1, 1, 4]).query_ball_point(q * [1, 1, 4], 3.5)]) >= 4])
+        if len(q):
+            ok = np.array([len(v) for v in cKDTree(q * [1, 1, 4]).query_ball_point(q * [1, 1, 4], 3.5)]) >= 4; F.append(q[ok])
+            if ok.any(): F.append(q[~ok][np.array([len(v) for v in cKDTree(q[ok] * [1, 1, 40]).query_ball_point(q[~ok] * [1, 1, 40], 45)], int) >= 8])  # 広い屋上を歩いて通っただけの所も、45m 以内に同じ高さ（1m ほど）で立っていた点が8つあれば、同じ屋上とみなす
         A += [np.array(list(steps(a, ("heli",), 600, 6))).reshape(-1, 3) for a in s["keys"]]
     return np.vstack(F), np.vstack(A)
 

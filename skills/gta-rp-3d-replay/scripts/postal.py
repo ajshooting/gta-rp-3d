@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "pyobjc-framework-Vision>=10", "pyobjc-framework-Quartz>=10"]
+# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "pyobjc-framework-Vision>=10; sys_platform == 'darwin'", "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'", "rapidocr==3.10.1; sys_platform != 'darwin'", "onnxruntime>=1.20; sys_platform != 'darwin'"]
 # ///
 """ミニマップに書かれた「番地」の数字を読んで、位置と向きを測る。模様の照合（track_*.py）とは別の手がかりなので、検算と、測れなかったコマの補いに使う。
 
@@ -8,26 +8,18 @@
 シートは、枠の横を 320px 以上で切り出す（100px では、ほとんど読めない）。横に .meta（幅,高さ,列,コマ数）を置く。一部のコマだけのシートは --index で元の番号を渡す。
 番地の表は DevBlocky/nearest-postal（MIT）の new-postals.json など。サーバーによって番地の付け方が違うので、先に1コマ見て、数字が表と合うかを確かめる。
 番号は3つ以上そろったときだけ使う（2つだと、読み違いで何百mも外れることがある）。番地だけの精度は10m前後。--atlas を付けると、そこから近くだけを模様で合わせ直して数mにする。
-文字の読み取りは macOS に入っている Vision を使う（macOS 専用。ダウンロードは無い）。--merge で、測れていないコマだけを埋めたファイルも書く。"""
+文字の読み取りは ocr.py（macOS は入っている Vision、ほかは RapidOCR）。--merge で、測れていないコマだけを埋めたファイルも書く。"""
 import argparse, itertools, json, math, multiprocessing as mp, os, re, sys, time
 
 import cv2
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from win import HOW
 from minimap import CAM, cells, hide
+from ocr import read_text
 
 G = {}
-
-
-def read_text(im, small=0.02, lang=("en-US",), box=False):
-    """文字を読む → [(文字, 中心x, 中心y)]。box=True なら [(文字, 左, 上, 右, 下)]"""
-    import Vision
-    from Foundation import NSData
-    b = cv2.imencode(".png", im)[1].tobytes(); r = Vision.VNRecognizeTextRequest.alloc().init(); r.setRecognitionLevel_(0); r.setUsesLanguageCorrection_(False); r.setRecognitionLanguages_(list(lang)); r.setMinimumTextHeight_(small)
-    Vision.VNImageRequestHandler.alloc().initWithData_options_(NSData.dataWithBytes_length_(b, len(b)), None).performRequests_error_([r], None); H, W = im.shape[:2]
-    if box: return [(q.topCandidates_(1)[0].string(), (b := q.boundingBox()).origin.x * W, (1 - b.origin.y - b.size.height) * H, (b.origin.x + b.size.width) * W, (1 - b.origin.y) * H) for q in r.results() or []]
-    return [(q.topCandidates_(1)[0].string(), (q.boundingBox().origin.x + q.boundingBox().size.width / 2) * W, (1 - q.boundingBox().origin.y - q.boundingBox().size.height / 2) * H) for q in r.results() or []]
 
 
 def flat(c, cam, hd, R=200, mpp=0.6):
@@ -91,7 +83,7 @@ def refine(a, R):
     import track_guided as tg
     from minimap import World
     start(a); tg.G["W"] = World(a.atlas, tuple(a.area), a.patch); tg.G["CS"] = [None if c is None else cv2.resize(c, (100, round(100 * c.shape[0] / c.shape[1])), interpolation=cv2.INTER_AREA) for c in G["CS"]]; G["CS"] = None
-    with mp.get_context("fork").Pool(a.workers) as ex:
+    with mp.get_context(HOW).Pool(a.workers, tg.load, (tg.G, "auto")) as ex:
         for n, L in ex.imap_unordered(tg.look, [(n, a.cams, *o["xy"], 60, 1) for n, o in R.items()], 4):
             o = R[n]; near = [q for q in L if math.dist(q[1:3], o["xy"]) < 25 and abs((q[3] - o["hd"] + 180) % 360 - 180) < 8]
             if near: o["fine"] = max(near)

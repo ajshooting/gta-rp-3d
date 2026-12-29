@@ -28,6 +28,7 @@ spec.py に書く物:
 measured/<id>.rough.json = [[秒, x, y], …] があれば、測れなかった車やヘリの移動を埋めるのに使う（別の粗い記録など。確かさは「低」）
 時刻は秒か 'h:mm:ss'。時刻の h を省くと BASE_H 時（'25:05' = 20:25:05）
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, base64, importlib.util, json, math, re, sys, zlib
 from collections import Counter
 from pathlib import Path

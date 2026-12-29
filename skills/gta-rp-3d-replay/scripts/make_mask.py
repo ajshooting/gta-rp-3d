@@ -7,6 +7,7 @@
 例: uv run make_mask.py --atlas atlas.webp --area -2900 700 -1798 200 --out ../viewer/mapmask.js --preview mask.png
 添付のひな形の mapmask.js（ロスサントス西部〜中心部: x -2900〜700, y -1798〜200）で足りるときは作り直さなくてよい。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, base64, re, zlib
 
 import cv2

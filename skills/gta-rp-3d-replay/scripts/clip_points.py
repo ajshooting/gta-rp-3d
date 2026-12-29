@@ -8,6 +8,7 @@ clips.json = { "middleee": { "files": ["out/mi_a.json", …], "runs": [[最初�
 出力の番号 = 基準の時刻（--base）からの秒。spec.py の TIME では「基準の秒 + n」と書く:
   CLIP = ('middleee',); TIME = lambda k, n: BASE + n if k in CLIP else T0 + 5 * n - LAG[k]
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, json, os
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

@@ -1,8 +1,8 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "pyobjc-framework-Vision>=10", "pyobjc-framework-Quartz>=10"]
+# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "pyobjc-framework-Vision>=10; sys_platform == 'darwin'", "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'", "rapidocr==3.10.1; sys_platform != 'darwin'", "onnxruntime>=1.20; sys_platform != 'darwin'"]
 # ///
-"""針ではなく数字で出る高度計（ヘリの計器）を読む → measured/<id>.alt.json（macOS 専用）
+"""針ではなく数字で出る高度計（ヘリの計器）を読む → measured/<id>.alt.json
 
   uv run altimeter_digits.py ../servers/…/build/cap/s1384-2.n.webp --box 0.6 0.9 0.08 0.56 --out ../servers/…/build/measured/s1384.alt.json [--thousand]
 
@@ -10,12 +10,13 @@
 単位の記号や枠の線を、4桁目の数字として読むことが多い。1000m を超えない人は下3桁だけを使う。超える人は --thousand（前のコマが 880m より上なら、小さい値に 1000 を足す）。
 ヘリでは届かない高さへ跳んだ値は捨てる。上りは5秒に70mほどだが、下りは急降下で 260m 落ちた例があるので、下りはゆるく見る（5秒おきの切り出しでの数字）。地面にいる間にも画面に残った数字を読むことがあるので、spec.py の alt() で、降りている時間を除く。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, json, re
 from pathlib import Path
 
 import cv2
 
-from postal import read_text
+from ocr import read_text
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("sheet"); ap.add_argument("--box", type=float, nargs=4, required=True, metavar=("X0", "X1", "Y0", "Y1")); ap.add_argument("--out", required=True); ap.add_argument("--step", type=float, default=5); ap.add_argument("--thousand", action="store_true")

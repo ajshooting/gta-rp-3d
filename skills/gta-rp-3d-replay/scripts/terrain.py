@@ -23,8 +23,12 @@ import numpy as np
 from scipy import ndimage as ni
 
 import blocks
+from win import HOW
 
 URL, C = blocks.URL, 12
+
+
+def res4(): blocks.RES = 4  # 子（top_of）にも同じ細かさを伝える
 
 
 def need(d, a, base, fine=()):
@@ -80,7 +84,7 @@ def main():
         if not (d / n).exists(): print("!! 区画がありません（先に fetch --yes）:", n); continue
         g = lambda v, f: f((v) / C); i0, i1 = max(0, g(t["min"][0] - x0, math.floor)), min(W, g(t["max"][0] - x0, math.ceil)); j0, j1 = max(0, g(y1 - t["max"][1], math.floor)), min(H, g(y1 - t["min"][1], math.ceil))
         if i1 > i0 and j1 > j0: I.append((n.split("_")[0], i0 * q, j0 * q, (0, d / n, t["parts"]["near"], (x0 + i0 * C, x0 + i1 * C, y1 - j1 * C, y1 - j0 * C))))
-    with multiprocessing.get_context("fork").Pool(2) as pool:
+    with multiprocessing.get_context(HOW).Pool(2, res4) as pool:
         for (lv, i, j, _), (_, z) in zip(I, pool.imap(blocks.top_of, [v[3] for v in I])): k = K.setdefault(lv, Z.copy())[j : j + z.shape[0], i : i + z.shape[1]]; np.maximum(k, z, out=k)
     for q1 in ("slod1", "slod2"): Z = np.where(Z < -500, K.get(q1, Z), Z)  # 細かいほうを先に使い、空いた所だけ粗いほうで埋める
     # マスの角（terrain.js の点）ごとに、まわりの低いほうの高さ。木や建物の上を地面にしない

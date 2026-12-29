@@ -12,6 +12,7 @@
 
 navgrid.npz の読み方: meta = X0, X1, Y0, Y1, マスの大きさ, 横のマス数。k = (行*横+列)*1024 + 高さ*2+100（小さい順）。f の 1 = 室内。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, base64, re, zlib
 
 import cv2

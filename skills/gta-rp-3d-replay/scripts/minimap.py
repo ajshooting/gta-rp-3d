@@ -55,14 +55,15 @@ def feat(im, mpp, st):
     return np.stack([(r + g) / 2 - b, (g - (r + b) / 2) * 1.5, (r + g + b) / 3 * 0.35], -1)
 
 
-def _vcr_story_2026(m, px):
-    """VCR STORY 2026 だけにある海上のドーム島（地図画像に無いので描き足す）"""
-    r = lambda v: int(v / MP)
-    cv2.circle(m, px(-2460, -792), r(97), (185, 215, 210), -1)
-    cv2.circle(m, px(-2391, -932), r(140), (200, 215, 215), -1)
-    cv2.circle(m, px(-2465, -785), r(75), (120, 205, 170), -1)
-    cv2.circle(m, px(-2392, -942), r(103), (178, 184, 188), -1)
-    cv2.fillPoly(m, [np.array([px(-2250, -570), px(-2268, -620), px(-2225, -690), px(-2202, -650)], np.int32)], (205, 215, 215))
+def _vcr_story_2026(m, px, mp=MP):
+    """VCR STORY 2026 だけにある海上のドーム島（地図画像に無いので描き足す）。形は、ヘリの小さい地図43枚を、陸だけで位置を合わせて重ねて出した"""
+    r = lambda v: int(v / mp); line = lambda *q: cv2.polylines(m, [np.array([px(*p) for p in q], np.int32)], False, (195, 200, 192), max(1, r(12)))
+    cv2.circle(m, px(-2481, -812), r(99), (185, 215, 210), -1)
+    cv2.circle(m, px(-2408, -950), r(139), (200, 215, 215), -1)
+    cv2.circle(m, px(-2486, -806), r(76), (120, 205, 170), -1)
+    cv2.circle(m, px(-2409, -949), r(102), (178, 184, 188), -1)
+    line((-2185, -380), (-2262, -600)); line((-2314, -700), (-2352, -812))
+    cv2.fillPoly(m, [np.array([px(*p) for p in ((-2325, -612), (-2246, -585), (-2206, -630), (-2240, -704), (-2335, -662))], np.int32)], (205, 215, 215))
 
 
 PATCHES = {"none": None, "vcr-story-2026": _vcr_story_2026}

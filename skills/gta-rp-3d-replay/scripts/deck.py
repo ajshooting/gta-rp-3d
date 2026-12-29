@@ -10,6 +10,7 @@
 出てきた点を、場面の decks.js の "pts" に写す。幅が急に広がる所（分岐・合流）は、真ん中がずれるので、その点は使わないか、目で直す。
 solve_tracks.py の `DECK` と人ごとの `deck` で車を路面に乗せ、data.js の PROPS（kind: 'deck'）で形を出す。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, math
 from pathlib import Path
 

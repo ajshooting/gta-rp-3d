@@ -4,6 +4,7 @@
 - --index は、番地を読もうとしたコマ（シートに入れたコマ）の番号。番地で確かめられず、並びからも外れた模様だけの点は消す
 - 最後に「絵を見る」に出た点は、番地で確かめられず、前後の線からも外れている。元のコマを目で見て、違えば --drop で消す
 - 全画面の地図を開いた瞬間は、徒歩の表示として別の場所に合うことがある。乗り物のあいだの「徒歩」の点は軽く扱う"""
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, json, math
 
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)

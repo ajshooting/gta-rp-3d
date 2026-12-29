@@ -13,6 +13,7 @@
 考え方：測った点はたいてい通路の中にある。外れるのは、点と点の間をなめらかにつないだ線。
 だから外れた区間だけ、測った点を残して、その間を「床の上の道のり」で結び直す。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, base64, bisect, collections, gzip, heapq, io, json, math, sys, zlib
 
 import numpy as np

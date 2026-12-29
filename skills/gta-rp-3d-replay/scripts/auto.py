@@ -1,8 +1,8 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "pyobjc-framework-Vision>=10", "pyobjc-framework-Quartz>=10"]
+# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9", "pyobjc-framework-Vision>=10; sys_platform == 'darwin'", "pyobjc-framework-Quartz>=10; sys_platform == 'darwin'", "rapidocr==3.10.1; sys_platform != 'darwin'", "onnxruntime>=1.20; sys_platform != 'darwin'"]
 # ///
-"""配信から、3D の下書きまでを作る。最初に AI（か人）が各配信の画面を1回だけ見て、時計やミニマップの場所を書き、あとは機械が測る（macOS 専用。文字の読み取りに macOS の Vision を使う）
+"""配信から、3D の下書きまでを作る。最初に AI（か人）が各配信の画面を1回だけ見て、時計やミニマップの場所を書き、あとは機械が測る
 
   uv run auto.py new  <場面フォルダ> --day 2026-12-17 --from 20:23:30 --to 20:40:40 --at -621 -234 [--near 300] [--files <atlas.webp と postals.json と replay.json のフォルダ>]
   uv run auto.py go   <場面フォルダ> [--from-dir ~/Downloads] [--auto]   何度でも実行してよい。進められる所まで進めて、次にすることを言う
@@ -18,6 +18,7 @@
   go 3  時計合わせ・位置（模様 → 番地で検算）・ダウン・同乗・高度 → spec.py と data.js の下書き → 3D と点検
   build/review.md に、機械では決められなかった所（人か AI が見る所）が時刻つきで並ぶ
 screens.json は、後から直してもよい。もう一度 go すると、その人の関係する所だけをやり直す。書き方は references/auto.md"""
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, datetime as dt, json, math, multiprocessing as mp, re, subprocess, sys
 from pathlib import Path
 import cv2, numpy as np
@@ -98,7 +99,7 @@ def jobs(B, c, SC):
 def away(*F):
     """古くなった結果をどける（消さずに .old を付ける）"""
     for f in F:
-        if f.exists(): f.rename(f.with_name(f.name + ".old"))
+        if f.exists(): f.replace(f.with_name(f.name + ".old"))
 
 
 def redo(B, c, k, q, S):
@@ -310,7 +311,7 @@ def settle(a, B, c, ex):
 def go(a):
     f, c = load(a.scene); B = f.parent; (B / "cap").mkdir(exist_ok=True); (B / "measured").mkdir(exist_ok=True); Q = c["people"]
     if a.from_dir:  # 同じフォルダに残っている、前の場面の切り出しは取り込まない（人の ID は場面をまたいで同じなので、混ざる）
-        s = B / "cap/.seen"; old = {g.name for g in Path(a.from_dir).expanduser().glob("*.txt") if g.stat().st_mtime < B.stat().st_birthtime}; s.write_text("\n".join(sorted(old | set(s.read_text().split("\n") if s.exists() else ()))))
+        s = B / "cap/.seen"; old = {g.name for g in Path(a.from_dir).expanduser().glob("*.txt") if g.stat().st_mtime < getattr(B.stat(), "st_birthtime", B.stat().st_ctime)}; s.write_text("\n".join(sorted(old | set(s.read_text().split("\n") if s.exists() else ()))))
     for d, pat in ((a.from_dir, "gta-*.txt"), (a.from_dir, "mcp-Claude_Browser-*.txt"), (str(B / "cap"), "gta-*.txt")):
         if d: say(run("import_sheets.py", Path(d).expanduser(), B / "cap", pat, ",".join(k + "-" for k in Q)).strip() or f"{d} の {pat}: 新しい画像なし")
     has = lambda k, n: (B / f"cap/{k}-{n}.webp").exists() and (B / f"cap/{k}-{n}.meta").exists()  # 撮り直しになった人は .meta だけがどけてある

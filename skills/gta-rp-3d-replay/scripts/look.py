@@ -10,6 +10,7 @@
   uv run look.py points <場面> <開始> <終了> <id>…                             5秒ごとの測定点。F徒歩 C車 H空、「?」は一致度0.6未満、「!」は0.5未満（使われない）
   uv run look.py fix    <場面>                                                 spec.py に手で書いた fix・at が、測った点と25mより離れている所
   uv run look.py clock  <場面> [--also 乗った人 相手 開始 終了]…                 同乗・運搬の2人の点がいちばん重なる、時計のずれ（0.25秒刻み）。何組も足すときは、1組ごとに --also を書く
+  uv run look.py mates  <場面> [<開始> <終了>] [--near 45]                      同じ道を同じ時に動き続けている組を探す（同乗の書きもらし。spec.py の同乗と見比べる）。時計を直した後に見る
   uv run look.py redo   <場面> <開始> <終了> <id> --box x0 x1 y0 y1 [--cams C] [--vmax 9]   別の場所に合ってしまった区間を、いるはずの範囲だけで測り直して差しかえる（泳ぎ・徒歩は --cams F --vmax 9）。番地の段の前にやると、番地が正しい所を見る
   uv run look.py redone <場面>                                                 測り直した区間を、もう一度入れる（go で位置を測り直した後）
   uv run look.py holes  <場面>                                                 仕上げの前に、全員ぶん見る。乗り物で測れていない長い区間、動き方と地図の縮尺の食い違い、速すぎる点
@@ -18,8 +19,11 @@
   uv run look.py see    <場面> <開始> <終了> <id>… [--cam C]                    画面の地図と、今の経路（tracks.js）の位置で描いた地図を、上下に並べる。照合が読めない間の道順を、目で確かめる
   uv run look.py trace  <場面> [<開始> <終了> <id>…] [--box x0 x1 y0 y1 | --near 350] [--cam H] [--hide x0 y0 x1 y1] [--dry] [-v]   車とヘリの位置を、もっと正確に測り直す（山の中・顔で一部が隠れた地図でもよい）。経路が1度できた後に、時刻と id を書かずに走らせると、全員ぶん
   uv run look.py pace   <場面> <id> --pts='x,y x,y …' --kmh 0:33:30=0 0:33:35=108 … [--at 0:33:48=-1242,-589 …]   走った道の折れ線と、画面の速度計の数字から、spec.py に書く fix を出し、see と同じ絵も作る。--at は画面で場所が分かった時刻
+  uv run look.py ammo   <場面> <開始> <終了> <id>=x0,y0,x1,y1 …                  だれが倒したか、の1つ目。downs.mjs --cap で切り出したコマから、弾の残りの数字だけを1秒ごとに並べる（場所は割合で、人ごとに書く）。数字が減っている人が撃っていた人
+  uv run look.py down   <場面> <倒れた時刻> <id>… [--before 6 --after 1 --width 480]   その2つ目。倒れた前後の画面を、人ごとに段を分けて並べる。撃っていた人が何を狙っていたか（人か、ヘリか、船か）を見る
 
-pair と crop の絵は build/cap/ に入る（配信の画面なので、公開する物に入れない）。--every 2 で10秒おき"""
+pair と crop と down の絵は build/cap/ に入る（配信の画面なので、公開する物に入れない）。--every 2 で10秒おき"""
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, json, math
 from pathlib import Path
 
@@ -70,6 +74,42 @@ def line(B, c, a):
         L += [np.zeros_like(L[0])] * (-len(L) % a.cols); out = B / f"cap/line-{k}.jpg"; cv2.imwrite(str(out), np.vstack([np.hstack(L[i:i + a.cols]) for i in range(0, len(L), a.cols)]), [1, 82]); print(out)
 
 
+def shots(B, k):  # downs.mjs --cap のコマ → 時刻（秒）を渡すと1コマを返す関数
+    import cv2
+    f = B / f"cap/{k}-k.f"; w, h, cols, n = map(int, f.with_suffix(".f.meta").read_text().split(",")[:4]); I = cv2.imread(str(f.with_suffix(".f.webp"))); N = {t: i for i, t in enumerate(J(B / "cap/k_times.json")[k])}
+    return lambda t: I[N[t] // cols * h:N[t] // cols * h + h, N[t] % cols * w:N[t] % cols * w + w] if t in N else None
+
+
+def stack(B, R, cols, name):  # 人ごとの絵の並び → 折り返して1枚に
+    import cv2, numpy as np
+    o = [np.hstack(L[i:i + cols]) for L in ([*L, *[np.zeros_like(L[0])] * (-len(L) % cols)] for L in R) for i in range(0, len(L), cols)]; w = max(r.shape[1] for r in o); out = B / f"cap/{name}.jpg"
+    cv2.imwrite(str(out), np.vstack([np.pad(r, ((0, 0), (0, w - r.shape[1]), (0, 0))) for r in o]), [1, 88]); print(out)
+
+
+def ammo(B, c, a):
+    import cv2, numpy as np
+    R = []
+    for q in a.id:
+        k, b = q.split("="); x0, y0, x1, y1 = map(float, b.split(",")); at = shots(B, k); L = []
+        for t in range(int(T(a.start)), int(T(a.end)) + 1):
+            if (v := at(t)) is None: continue
+            h, w = v.shape[:2]; v = v[int(h * y0):int(h * y1), int(w * x0):int(w * x1)]; v = cv2.resize(v, (150, 150 * v.shape[0] // v.shape[1]), interpolation=cv2.INTER_CUBIC); bar = np.zeros((20, 150, 3), np.uint8); cv2.putText(bar, f"{k} {hms(t)[2:]}", (3, 15), 0, 0.48, (0, 255, 255), 1); L.append(np.vstack([bar, v]))
+        if L: R.append(L)
+        else: print(k, "その時刻のコマが無い")
+    stack(B, R, 12, "ammo")
+
+
+def down(B, c, a):
+    import cv2, numpy as np
+    t0 = int(T(a.at)); R = []
+    for k in a.id:
+        at = shots(B, k); L = []
+        for d in range(-a.before, a.after + 1):
+            v = at(t0 + d); v = np.zeros((360, 640, 3), np.uint8) if v is None else v.copy(); [cv2.putText(v, f"{k} {d:+d}", (8, v.shape[0] - 10), 0, 1.1, col, th) for col, th in (((0, 0, 0), 6), ((0, 255, 255), 2))]; L.append(cv2.resize(v, (a.width, a.width * v.shape[0] // v.shape[1]), interpolation=cv2.INTER_AREA))
+        R.append(L)
+    stack(B, R, max(1, 1960 // a.width), "down")
+
+
 def points(B, c, a):
     for k in a.id:
         f = B / f"measured/{k}.json"; f = f if f.exists() else B / f"auto/{k}.json"; d = J(f); t0 = zero(B, c, k); o = []
@@ -105,6 +145,37 @@ def clock(B, c, a):
         if 0 not in res: print(f"{k} → {w} {p}〜{q}  比べられる点が少ない"); continue
         m = min(res, key=res.get); ok = [i for i in res if res[i] < res[m] + 4]
         print(f"{k} → {w} {p}〜{q}  いま {res[0]:.0f}m、{m:+.2f}秒で {res[m]:.0f}m（ほぼ同じ幅 {min(ok):+.2f}〜{max(ok):+.2f}）", "← 直す候補" if not min(ok) <= 0 <= max(ok) else "")
+
+
+def mates(B, c, a):
+    import statistics
+    g = spec(B); sec = secs(g); lo, hi = (T(a.start), T(a.end)) if a.start else (g["START"], g["END"]); R = {}
+    for k in g["S"]:
+        f = B / f"measured/{k}.json"
+        if f.exists() and k not in g.get("SEC", ()): R[k] = sorted((g["TIME"](k, int(n)), v[1], v[2], v[4]) for n, v in J(f)["P"].items() if v and v[0] >= 0.5 and lo <= g["TIME"](k, int(n)) <= hi)
+    out = []; I = list(R)
+    def host(k, t, n=0):  # その時刻に乗せている人（自分で動いていれば本人）
+        for x, y, _, *o in g["S"].get(k, {}).get("seg", []):
+            if o and o[0].get("with") and sec(x) <= t <= sec(y) and n < 4: return host(o[0]["with"], t, n + 1)
+        return k
+    for i, k in enumerate(I):
+        for w in I[i + 1:]:
+            run = []
+            for t, x, y, cam in R[k]:
+                if cam == "F": continue  # 乗り物の縮尺で読めたコマだけ
+                p = max((q for q in R[w] if t - 6 <= q[0] <= t), default=None); n = min((q for q in R[w] if t <= q[0] <= t + 6), default=None)
+                if not p or not n: continue
+                u = (t - p[0]) / max(n[0] - p[0], 0.1); d = math.dist((x, y), (p[1] + (n[1] - p[1]) * u, p[2] + (n[2] - p[2]) * u))
+                if d > a.near: continue
+                if run and t - run[-1][-1][0] <= 15: run[-1].append((t, d, x, y))
+                else: run.append([(t, d, x, y)])
+            for q in run:
+                far = math.dist(q[0][2:], q[-1][2:])
+                if len(q) >= 4 and far > 150: out.append((q[0][0], k, w, q[-1][0], len(q), statistics.median(z[1] for z in q), far))
+    for t, k, w, e, n, d, far in sorted(out):
+        ok = any(host(k, t + (e - t) * u) == host(w, t + (e - t) * u) for u in (0.25, 0.5, 0.75))
+        print(f"{hms(t)}〜{hms(e)}  {k} {c['people'][k]['name']} と {w} {c['people'][w]['name']}  {n}コマ 差の中央値 {d:.0f}m、{far:.0f}m移動", "" if ok else "← spec.py に同乗が無い")
+    print("前後に並んで走る2台も出る。同じ車かは、look.py pair で2人の画面を並べて決める")
 
 
 def swap(B, k):  # 測り直した区間（auto/<id>.redo.json）を、auto/ と measured/ の点と差しかえる
@@ -220,7 +291,7 @@ def track(q):
     from minimap import found
     B, c, D, k, a, s0, s1 = q; f = B / f"cap/{k}-2.map.meta"
     if not f.exists(): return k, None, ""
-    M, z0 = tr.world(found(c)["atlas"]), zero(B, c, k); w, h, cols, n = map(int, f.read_text().split(",")[:4]); I = cv2.imread(str(f.with_suffix(".webp"))); G = J(B / f"measured/{k}.json")["P"]; S = []
+    M, z0 = tr.world(found(c)["atlas"], c.get("patch", "none")), zero(B, c, k); w, h, cols, n = map(int, f.read_text().split(",")[:4]); I = cv2.imread(str(f.with_suffix(".webp"))); G = J(B / f"measured/{k}.json")["P"]; S = []
     for i in range(max(0, math.ceil((s0 - z0) / 5)), min(n, int((s1 - z0) / 5) + 1)):
         v = where(D, k, z0 + 5 * i); cam = a.cam or ({"car": "C", "bike": "C", "boat": "C", "heli": "H"}.get(v[0]) if v else None)
         if cam and (v or a.box): S.append((i, cam, a.box or (v[1] - a.near, v[1] + a.near, v[2] - a.near, v[2] + a.near)))
@@ -264,9 +335,9 @@ def pace(B, c, a):
 
 if __name__ == "__main__":  # trace の子プロセスが、ここを動かさないように
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = p.add_subparsers(dest="do", required=True)
-    for n in ("line", "pair", "crop", "points", "fix", "clock", "redo", "redone", "holes", "gauge", "bells", "see", "pace", "trace"):
+    for n in ("line", "pair", "crop", "points", "fix", "clock", "redo", "redone", "mates", "holes", "gauge", "bells", "see", "pace", "trace", "ammo", "down"):
         q = s.add_parser(n); q.add_argument("scene")
-        if n in ("pair", "crop", "points", "redo", "see"): q.add_argument("start"); q.add_argument("end"); q.add_argument("id", nargs="+")
+        if n in ("pair", "crop", "points", "redo", "see", "ammo"): q.add_argument("start"); q.add_argument("end"); q.add_argument("id", nargs="+")
         if n == "line": q.add_argument("id", nargs="+"); q.add_argument("--every", type=int, default=2); q.add_argument("--cols", type=int, default=13); q.add_argument("--width", type=int, default=196)
         if n in ("pair", "crop"): q.add_argument("--every", type=int, default=1); q.add_argument("--zoom", type=float, default=1)
         if n == "crop": q.add_argument("--box", type=float, nargs=4, required=True)
@@ -276,7 +347,9 @@ if __name__ == "__main__":  # trace の子プロセスが、ここを動かさ�
             q.add_argument("--min", type=float, default=0.42); q.add_argument("--dry", action="store_true"); q.add_argument("-v", action="store_true"); q.add_argument("--workers", type=int, default=2)
         if n in ("see", "pace"): q.add_argument("--cam", default="C", choices="FHC")
         if n == "pace": q.add_argument("id"); q.add_argument("--pts", required=True); q.add_argument("--kmh", nargs="+", required=True); q.add_argument("--at", nargs="+"); q.add_argument("--step", type=float, default=2.5)
+        if n == "down": q.add_argument("at"); q.add_argument("id", nargs="+"); q.add_argument("--before", type=int, default=6); q.add_argument("--after", type=int, default=1); q.add_argument("--width", type=int, default=480)
         if n == "holes": q.add_argument("--gap", type=float, default=20)
+        if n == "mates": q.add_argument("start", nargs="?"); q.add_argument("end", nargs="?"); q.add_argument("--near", type=float, default=45)
         if n == "clock": q.add_argument("--also", nargs=4, action="append", default=[])
     a = p.parse_args(); B = Path(a.scene) / "build"; c = J(B / "auto.json")
-    {"line": lambda: line(B, c, a), "pair": lambda: sheet(B, c, a, (0, 0, 1, 1), "pair"), "crop": lambda: sheet(B, c, a, a.box, "crop"), "points": lambda: points(B, c, a), "fix": lambda: fix(B, c, a), "clock": lambda: clock(B, c, a), "redo": lambda: redo(B, c, a), "holes": lambda: holes(B, c, a), "gauge": lambda: gauge(B, c, a), "bells": lambda: bells(B, c, a), "see": lambda: see(B, c, a), "trace": lambda: trace(B, c, a), "pace": lambda: pace(B, c, a), "redone": lambda: [print(f.name[:-10], swap(B, f.name[:-10])) for f in sorted((B / "auto").glob("*.redo.json"))]}[a.do]()
+    {"line": lambda: line(B, c, a), "pair": lambda: sheet(B, c, a, (0, 0, 1, 1), "pair"), "crop": lambda: sheet(B, c, a, a.box, "crop"), "points": lambda: points(B, c, a), "fix": lambda: fix(B, c, a), "clock": lambda: clock(B, c, a), "mates": lambda: mates(B, c, a), "redo": lambda: redo(B, c, a), "holes": lambda: holes(B, c, a), "gauge": lambda: gauge(B, c, a), "bells": lambda: bells(B, c, a), "see": lambda: see(B, c, a), "trace": lambda: trace(B, c, a), "pace": lambda: pace(B, c, a), "ammo": lambda: ammo(B, c, a), "down": lambda: down(B, c, a), "redone": lambda: [print(f.name[:-10], swap(B, f.name[:-10])) for f in sorted((B / "auto").glob("*.redo.json"))]}[a.do]()

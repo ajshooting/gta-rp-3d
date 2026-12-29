@@ -15,6 +15,7 @@ track_guided.py は粗い記録の近くだけを探すので、記録が無い�
 import argparse, json, math, multiprocessing as mp
 from pathlib import Path
 import cv2
+from win import HOW
 from minimap import World, cells, coarse, found, refine
 
 T = lambda s: float(s) if isinstance(s, (int, float)) else sum(float(v) * 60 ** i for i, v in enumerate(reversed(s.split(":"))))
@@ -31,6 +32,11 @@ def bend(P, i):
     a, b = ([(P[q][n] - P[p][n]) / (5 * (q - p)) for n in (0, 1)] for p, q in ((u, i), (i, w)))
     return math.dist(a, b) / (2.5 * (w - u))
 
+
+
+def load(w):  # 子が最初に1回呼ぶ。fork なら同じ物をさし直すだけ、spawn（Windows）なら地図と画像を受け取る
+    global W
+    W = w; cv2.setNumThreads(1)
 
 
 def look(a):
@@ -63,8 +69,8 @@ def main():
             if not I or y - x < 4 and all(i in P for i in I): continue
             r = min(1100, 30 * 5 * (y - x) / 2 + 200); X, Y = [P[x][1], P[y][1]], [P[x][2], P[y][2]]; box = [max(ar[0] + 100, min(X) - r), min(ar[1] - 100, max(X) + r), max(ar[2] + 100, min(Y) - r), min(ar[3] - 100, max(Y) + r)]
             G.append((k, x, y, P, I, len(J), m, d, tm)); J += [(str(f), str(f)[:-4] + "meta", i, cams, box) for i in I]
-    W = World(c["atlas"], tuple(ar), c["patch"]); mp.set_start_method("fork")
-    with mp.Pool(a.workers, initializer=cv2.setNumThreads, initargs=(1,)) as ex: R = ex.map(look, J, 6)
+    W = World(c["atlas"], tuple(ar), c["patch"])
+    with mp.get_context(HOW).Pool(a.workers, load, (W,)) as ex: R = ex.map(look, J, 6)
     print(f"{len(G)}か所 {len(J)}コマを探した"); done = {}; N = 0
     for k, x, y, P, I, n0, m, d, tm in G:
         ok = {x: P[x][1:3], y: P[y][1:3]}; A, gap = {}, {}

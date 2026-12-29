@@ -14,10 +14,15 @@ for _k in ("OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OMP_NUM_THREADS"):
     os.environ.setdefault(_k, "1")  # 並列にするとき、これが無いとMacが重くなる
 import numpy as np  # noqa: E402
 import minimap  # noqa: E402
+from win import HOW  # noqa: E402
 
 from minimap import AREA, PATCHES, RADIUS, VMAX, World, cells, coarse, hide, refine, viterbi  # noqa: E402
 
 G = {}
+
+
+def load(g, style):  # 子が最初に1回呼ぶ。fork なら同じ物をさし直すだけ、spawn（Windows）なら地図と画像を受け取る
+    G.update(g); minimap.STYLE = style
 
 
 def one(c, cam, cd):
@@ -119,8 +124,7 @@ def main():
     hide(G["CS"], a.hide)
     t, C = time.time(), {}
     jobs = [(c, i) for i in range(i0, i1) for c in a.cams] if a.dense else [(c, i) for i in range(i0 + min(2, i1 - i0 - 1), i1, 5) for c in a.cams]
-    mp.set_start_method("fork")  # 地図と画像を子プロセスと共有する（macOS / Linux）
-    with mp.Pool(a.workers) as ex:
+    with mp.get_context(HOW).Pool(a.workers, load, (G, a.style)) as ex:
         for o in ex.imap_unordered(dense if a.dense else anchor, jobs):
             for i, r in o:
                 L = C.setdefault(i, [])

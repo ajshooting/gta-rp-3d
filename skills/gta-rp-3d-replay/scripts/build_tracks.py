@@ -26,6 +26,7 @@ tracks.json:
 
 出力の1点 = [秒, x, y, 高さ(null=地面), 確からしさ 0=高 1=中 2=低, (地下の通路に沿わせた点なら 1)]
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, json, math, os
 
 import numpy as np

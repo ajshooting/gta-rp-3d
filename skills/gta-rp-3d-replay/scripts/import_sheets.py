@@ -1,6 +1,7 @@
 """capture_inline.js が返した画像を、ツール結果の保存フォルダから取り出す: uv run import_sheets.py <ツール結果のフォルダ> <出力フォルダ>
 名前.シート.webp と 名前.シート.meta（幅,高さ,列,コマ数）ができる。取り出し済みのファイルは <出力>/.seen に覚える。
 対象のファイル名は mcp-Claude_Browser-*.txt。ほかのツールなら3つ目の引数で指定する。4つ目の引数（コンマ区切り）があれば、名前がそのどれかで始まる画像だけを取り出す"""
+import win  # Windows のときだけ、文字コードなどを整える
 import sys,glob,json,base64,os,re
 src,out=sys.argv[1:3]; pat=sys.argv[3] if len(sys.argv)>3 else 'mcp-Claude_Browser-*.txt'; only=tuple(filter(None,(sys.argv[4] if len(sys.argv)>4 else '').split(','))); mine=lambda n:not only or n.startswith(only); os.makedirs(out,exist_ok=True); seen=os.path.join(out,'.seen'); done=set(open(seen).read().split('\n')) if os.path.exists(seen) else set()
 part={}

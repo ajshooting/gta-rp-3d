@@ -8,6 +8,7 @@
       --center 0.243 0.49 --radius 0.235 --out out/alice.alt.json
 center / radius は、計器のコマの幅・高さに対する割合（radius は幅に対する割合）。数字表示の計器は、目で読んで同じ形のJSONにする。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, json
 
 import cv2

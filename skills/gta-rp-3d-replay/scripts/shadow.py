@@ -11,6 +11,7 @@
   4. 1回目の答えが作る影をお手本に、影の見分け方（暗い道路との違いなど）を学び直して、もう一度解く
 屋上に人が立っていた所と、車が走った所は、その高さも手がかりにする。ゲームの3Dの形は使わない。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import concurrent.futures as cf, math, os
 
 import cv2, numpy as np

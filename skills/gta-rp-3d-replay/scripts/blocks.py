@@ -14,6 +14,7 @@
 
 blocks.js には、自分で引き直した輪郭（10cm単位）と高さだけを入れる。元の形や模様は入れない。元の形の権利は Rockstar Games にある。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, base64, gzip, json, math, os, re, struct, sys, urllib.request, zlib
 from multiprocessing import Pool
 from pathlib import Path

@@ -9,6 +9,7 @@
 data.js の j0（逆向き）・生死・出来事・だれが倒したか（出来事は、写っている人の平均でずらす）。
 このあと solve_tracks.py → look.py bells → solve_tracks.py --compare → director.mjs → check_data.mjs の順で確かめる。
 """
+import win  # Windows のときだけ、文字コードなどを整える
 import argparse, re
 from pathlib import Path
 

@@ -1,0 +1,26 @@
+# 測る道具が Windows で動くかを試す（道具を変えた push のときと、手で走らせたとき）。地図も配信の絵も使わない
+name: windows
+on:
+  push:
+    branches: [main]
+    paths: ['skills/gta-rp-3d-replay/scripts/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  selftest:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: 近道（シンボリックリンク）も取り出す
+        run: git config --global core.symlinks true
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: 時計・番地・位置の読み取り
+        run: uv run skills/gta-rp-3d-replay/scripts/selftest.py
+      - name: 台本と点検
+        shell: bash
+        run: |
+          S=servers/vcr-story/2026-12-17_2020_jewelry_shenrir
+          node skills/gta-rp-3d-replay/scripts/director.mjs $S --dry
+          node skills/gta-rp-3d-replay/scripts/check_data.mjs $S/data.js
