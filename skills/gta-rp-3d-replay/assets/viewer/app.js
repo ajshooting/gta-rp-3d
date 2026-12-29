@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { DATA, MASK, DETAIL, TERRAIN, ROOFS, BLOCKS, ROOM, PLAN, SHOTS, NO_MAP, FLAT } from './scene.js';
-import { buildRoom, roomFloors, roomHole, roomToWorld } from './room.js';
+import { buildRoom, inRoom, roomFloors, roomHole, roomToWorld } from './room.js';
 import { DECK_LABELS, samePost, linkEvents } from './helpers.js';
 import { PIER } from './places.js';
 import { VodPlayer, vodUrl, drainPool } from './players.js';
@@ -1063,7 +1063,7 @@ let uiRects = [], uiAt = 0;
 function layoutPlaces(perM, W2, H2, placed, soft) {
   for (const p of places) {
     p.o.getWorldPosition(proj); const far = camera.position.distanceTo(proj), mini = isMini(perM / far, p.mini); proj.project(camera);
-    p.x = (proj.x + 1) / 2 * W2; p.y = (1 - proj.y) / 2 * H2 - (mini ? 9 : 0); p.on = proj.z < 1 && p.x > 0 && p.x < W2 && p.y > 0 && p.y < H2; p.far = p.near && far > p.near;
+    p.x = (proj.x + 1) / 2 * W2; p.y = (1 - proj.y) / 2 * H2 - (mini ? 9 : 0); p.on = proj.z < 1 && p.x > 0 && p.x < W2 && p.y > 0 && p.y < H2; p.far = (p.near && far > p.near) || (p.under && p.o.position.y - 8.4 > cam.lid); // 8.4 = 床から名前まで（2.4 + 6）。消した階の名前は出さない
     if (mini !== !!p.mini) { p.mini = mini; p.w = 0; p.el.classList.toggle('mini', mini); }
   }
   const taken = [];
@@ -1178,27 +1178,33 @@ function setFollow(v) { if (v) setCam(false); state.follow = !!(v && state.sel);
 let followPrev = null;
 // ---- 視点おまかせ：plan.js の SHOTS で決めた「騒がしい場所」の人たちが、ちょうど収まるように寄る。自分で動かしたら切れる
 const WIDE = 3; // 引きの強さ。1 で、見せたい人たちが画面の高さいっぱい。まわりの街と、集まってくる人まで入る大きさにしてある
-const cam = { id: null, p: new THREE.Vector3(), d: 0 }, calm = matchMedia('(prefers-reduced-motion:reduce)');
+const WIDE_IN = 1.6, OUT_DIR = new THREE.Vector3(0.36, 0.75, 0.56).normalize(), IN_DIR = new THREE.Vector3(0.24, 0.88, 0.4).normalize(); // 店内（map.js の ROOM）にいる人を映すときは、部屋の形が見えるまで寄って、壁ごしに中をのぞけるように上から見る。地下（HOLE だけの場面）は広いので、外と同じ
+const indoor = (p, pad) => !!ROOM && state.under && inRoom(ROOM, p, pad);
+const cam = { id: null, p: new THREE.Vector3(), d: 0, in: false, lid: Infinity, dir: new THREE.Vector3() }, calm = matchMedia('(prefers-reduced-motion:reduce)');
 const shotList = () => (Array.isArray(SHOTS) ? SHOTS : SHOTS && (SHOTS[mode.tempo] || Object.values(SHOTS)[0])) || []; // 配信の窓に合わせてあるので、切り替わる早さごとに別の台本
 function setCam(v) { v = !!(v && shotList().length); if (v === !!state.cam) return; state.cam = v; cam.id = null; if (v) setFollow(false); $('t-cam').classList.toggle('on', v); $('t-cam').setAttribute('aria-pressed', v); }
+// 何階もある建物で下の階を映すとき、6mより上にある階（床・壁・階段）を消す。残すと、手前に大きくかぶって部屋が見えない
+function setLid(z) { if (!ROOM || !underObj || Math.abs(z - cam.lid) < 0.5 || z === cam.lid) return; cam.lid = z; for (const m of underObj.children) m.visible = !(m.userData.z > z - ROOM.z); }
 function autoCam(dt) {
   if (!state.cam) return; if (ctl.mode && ctl.moved >= 4) { setCam(false); return; }
   const S = shotList(); let i = 0; while (i + 1 < S.length && S[i + 1][0] <= state.t) i++; const id = S[i][1], o = id === '*' ? null : actorObjs.get(id);
   if (o && !(o.info && o.info.mode !== 'gap')) return; // その人が地図の外なら、いまの場所のまま
   let from, to, d;
-  if (!o) [to, from] = PRESETS[CAMERAS[0].id]();
+  if (!o) { [to, from] = PRESETS[CAMERAS[0].id](); cam.in = false; }
   else {
-    const c = o.info, near = []; for (const q of actorObjs.values()) if (q !== o && q.info && q.info.mode !== 'gap') { const g = Math.hypot(q.info.x - c.x, q.info.y - c.y, 2 * (q.info.z - c.z)); if (g < 55) near.push([q.info, 1 - g / 75]); }
+    const c = o.info, near = [], inn = cam.in = indoor(c, cam.id === id && cam.in ? 4 : 0); // 出入り口を行き来しても、寄ったり引いたりしないように、いちど入ったら4m外へ出るまでは中とみなす
+    for (const q of actorObjs.values()) if (q !== o && q.info && q.info.mode !== 'gap') { const g = Math.hypot(q.info.x - c.x, q.info.y - c.y, 2 * (q.info.z - c.z)); if (g < (inn ? 28 : 55) && (!inn || indoor(q.info, 1))) near.push([q.info, 1 - g / 75]); }
     let x = c.x * 2, y = c.y * 2, z = c.z * 2, w = 2; for (const [p, k] of near) { x += p.x * k; y += p.y * k; z += p.z * k; w += k; } x /= w; y /= w; z /= w;
-    let r = c.mode === 'heli' ? 48 : c.mode === 'foot' ? 24 : 36; for (const [p] of near) r = Math.max(r, Math.min(58, Math.hypot(p.x - x, p.y - y) + 8));
-    d = r / Math.tan(camera.fov * Math.PI / 360) * WIDE / Math.min(1, camera.aspect); to = V(x, y, z);
+    if (inn) setLid(c.z + 6);
+    let r = inn ? 14 : c.mode === 'heli' ? 48 : c.mode === 'foot' ? 24 : 36; for (const [p] of near) r = Math.max(r, Math.min(inn ? 26 : 58, Math.hypot(p.x - x, p.y - y) + (inn ? 5 : 8)));
+    d = r / Math.tan(camera.fov * Math.PI / 360) * (inn ? WIDE_IN : WIDE) / Math.min(1, camera.aspect); to = V(x, y, z);
   }
   const jump = cam.id !== id || cam.p.distanceTo(to) > 140, k = jump ? 1 : 1 - Math.exp(-dt * 1.3 * Math.max(1, state.playing ? state.speed / 2 : 1));
-  cam.id = id; cam.p.lerp(to, k); if (o) { cam.d += (d - cam.d) * k; from = cam.p.clone().add(V(0.36, -0.56, 0.75).sub(V(0, 0, 0)).normalize().multiplyScalar(cam.d)); } else from.add(cam.p).sub(to);
+  cam.id = id; cam.p.lerp(to, k); if (o) { cam.d += (d - cam.d) * k; from = cam.p.clone().addScaledVector(cam.dir.lerp(cam.in ? IN_DIR : OUT_DIR, k).normalize(), cam.d); } else from.add(cam.p).sub(to);
   if (jump) ctl.flyTo(cam.p, from, calm.matches ? 0.01 : 1.8); else if (!ctl.anim) ctl.lookAt(from, cam.p);
 }
 function updateCamera(dt) {
-  autoCam(dt);
+  autoCam(dt); if (!state.cam) cam.in = false; if (!cam.in) setLid(Infinity);
   const f = following();
   if (f) { if (followPrev && followPrev.id === state.sel) ctl.shift(f.clone().sub(followPrev.p)); followPrev = { id: state.sel, p: f.clone() }; } else followPrev = null;
   ctl.update(dt);
