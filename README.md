@@ -16,6 +16,26 @@ http://localhost:8790/ を開くと、場面を選ぶ画面が出ます。`index
 
 画面の使い方は [MANUAL.md](MANUAL.md) にあります。
 
+### Windows で使うとき
+
+`index.html`・`viewer`・`maps` はシンボリックリンクです。Windows の設定で「開発者モード」を入れてから、リンクも取り出すように複製します。
+
+```bash
+git clone -c core.symlinks=true https://github.com/ajshooting/gta-rp-3d
+```
+
+サーバーは、`python3` の代わりに `uv` でも起動できます。
+
+```bash
+uv run python -m http.server 8790 --bind 127.0.0.1
+```
+
+場面を作る道具も Windows で動くように作ってあります。初めての機械では、先に次の1行で試します（自分で描いた地図を使うので、ゲームの地図は要りません）。
+
+```bash
+uv run skills/gta-rp-3d-replay/scripts/selftest.py
+```
+
 ## 入っている場面
 
 | サーバー | 日時 | 事件 | 組織 | 見どころ |
@@ -28,8 +48,9 @@ http://localhost:8790/ を開くと、場面を選ぶ画面が出ます。`index
 | VCR STORY | 2026/12/24 21:33〜21:54 | [貨物列車](servers/vcr-story/2026-12-24_2133_train_snow-rabbit/README.md) | 桃ギャング（Snow Rabbit） | 鉄橋での列車の爆破、貨車からの金塊の回収、ヘリの墜落と海での逃走 |
 | VCR STORY | 2026/12/25 0:19〜0:45 | [メイズ銀行](servers/vcr-story/2026-12-25_0011_maze_paulownia-crane/README.md) | 紫ギャング（Paulownia Crane） | 屋上と車庫への同時突入、走る警察車からの脱出、紫のヘリの回収 |
 | VCR STORY | 2026/12/26 21:04〜21:36 | [大型貨物船](servers/vcr-story/2026-12-26_2104_cargo-ship_shenrir/README.md) | 赤ギャング（SHENRIR） | 高速道路の上からの包囲、ヘリでの脱出と墜落、仲間を助けに戻る2度目の撃ち合い |
+| VCR STORY | 2026/12/27 22:20〜23:01 | [サーバールーム](servers/vcr-story/2026-12-27_2226_server-room_paulownia-crane/README.md) | 紫ギャング（Paulownia Crane） | 地下のサーバー室での籠城、ヘリでの脱出、2km北の風力発電所への寄り道 |
 
-位置の精度は、場面によって違います。宝石店・飛行場・パシフィック銀行・貨物列車・メイズ銀行・大型貨物船は、徒歩と車で画面の読み取りに出る癖を直してあります。先に作ったユニオン銀行と客船は直していないので、3〜10mほど前後にずれている所があります。
+位置の精度は、場面によって違います。宝石店・飛行場・パシフィック銀行・貨物列車・メイズ銀行・大型貨物船・サーバールーム・客船は、徒歩と車で画面の読み取りに出る癖を直してあります。先に作ったユニオン銀行は直していないので、3〜10mほど前後にずれている所があります。
 
 ## フォルダの分け方
 
@@ -46,7 +67,7 @@ index.html  viewer  maps                  上のスキルの中身への近道�
 ## 場面を足すとき
 
 1. `servers/<サーバー>/<日付_時刻_犯罪_組織>/` を作る。新しいサーバーなら `server.json` も置く
-2. [下書きを作る](skills/gta-rp-3d-replay/references/auto.md)（`auto.py`。macOS だけ）。AI が各配信の画面を1回見て、時計やミニマップの場所を `screens.json` に書く。それを渡すと、機械が時計・位置・ダウン・同乗を読み、見直す所の一覧を出す
+2. [下書きを作る](skills/gta-rp-3d-replay/references/auto.md)（`auto.py`）。AI が各配信の画面を1回見て、時計やミニマップの場所を `screens.json` に書く。それを渡すと、機械が時計・位置・ダウン・同乗を読み、見直す所の一覧を出す
 3. [スキルの手順](skills/gta-rp-3d-replay/SKILL.md)に沿って、見直す所・店内・階・切り抜き・説明を足し、`data.js`・`map.js`・`tracks.js` を仕上げる
 4. 点検して、一覧に載せる
 
