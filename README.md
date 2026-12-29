@@ -44,13 +44,14 @@ uv run skills/gta-rp-3d-replay/scripts/selftest.py
 | VCR STORY | 2026/12/19 0:10〜1:00 | [ユニオン銀行](servers/vcr-story/2026-12-19_0010_union_shenrir/README.md) | 赤ギャング（SHENRIR） | 地下の籠城と脱出 |
 | VCR STORY | 2026/12/19 0:17〜0:40 | [客船](servers/vcr-story/2026-12-19_0017_cruise_foxy-tempest/README.md) | 巫神チーム（Foxy Tempest） | ヘリの撃ち合い |
 | VCR STORY | 2026/12/19 1:47〜2:04 | [飛行場](servers/vcr-story/2026-12-19_0150_airport_snow-rabbit/README.md) | 桃ギャング（Snow Rabbit） | 貨物機への突入、拠点での籠城、北の山までのヘリの追跡 |
+| VCR STORY | 2026/12/19 22:32〜23:09 | [オイルリグ](servers/vcr-story/2026-12-19_2232_oil-rig_shenrir/README.md) | 赤ギャング（のちの SHENRIR） | 沖のリグでの撃ち合い、ヘリでの脱出、海に落ちた仲間を川まで追う救出 |
 | VCR STORY | 2026/12/24 1:38〜2:13 | [パシフィック銀行](servers/vcr-story/2026-12-24_0140_pacific_capella/README.md) | 青ギャング（Capella） | 地下の金庫、屋上の取り合い、倒れた仲間の奪い返し |
 | VCR STORY | 2026/12/24 21:33〜21:54 | [貨物列車](servers/vcr-story/2026-12-24_2133_train_snow-rabbit/README.md) | 桃ギャング（Snow Rabbit） | 鉄橋での列車の爆破、貨車からの金塊の回収、ヘリの墜落と海での逃走 |
 | VCR STORY | 2026/12/25 0:19〜0:45 | [メイズ銀行](servers/vcr-story/2026-12-25_0011_maze_paulownia-crane/README.md) | 紫ギャング（Paulownia Crane） | 屋上と車庫への同時突入、走る警察車からの脱出、紫のヘリの回収 |
 | VCR STORY | 2026/12/26 21:04〜21:36 | [大型貨物船](servers/vcr-story/2026-12-26_2104_cargo-ship_shenrir/README.md) | 赤ギャング（SHENRIR） | 高速道路の上からの包囲、ヘリでの脱出と墜落、仲間を助けに戻る2度目の撃ち合い |
 | VCR STORY | 2026/12/27 22:20〜23:01 | [サーバールーム](servers/vcr-story/2026-12-27_2226_server-room_paulownia-crane/README.md) | 紫ギャング（Paulownia Crane） | 地下のサーバー室での籠城、ヘリでの脱出、2km北の風力発電所への寄り道 |
 
-位置の精度は、場面によって違います。宝石店・飛行場・パシフィック銀行・貨物列車・メイズ銀行・大型貨物船・サーバールーム・客船は、徒歩と車で画面の読み取りに出る癖を直してあります。先に作ったユニオン銀行は直していないので、3〜10mほど前後にずれている所があります。
+位置の精度は、場面によって違います。宝石店・飛行場・パシフィック銀行・貨物列車・メイズ銀行・大型貨物船・サーバールーム・客船は、徒歩と車で画面の読み取りに出る癖を直してあります。先に作ったユニオン銀行は直していないので、3〜10mほど前後にずれている所があります。オイルリグは、リグの中の位置が数m、海の上のボートの道すじが推定です。
 
 ## フォルダの分け方
 

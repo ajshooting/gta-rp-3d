@@ -61,6 +61,17 @@
      "minutes": 36
     },
     {
+     "id": "2026-12-19_2232_oil-rig_shenrir",
+     "title": "オイルリグ強盗",
+     "crime": "オイルリグ",
+     "group": "赤ギャング（SHENRIR）",
+     "result": "成功。金を街へ運び、倒れた4人も取り返す",
+     "date": "2026-12-19",
+     "time": "22:32〜23:09",
+     "people": 27,
+     "minutes": 37
+    },
+    {
      "id": "2026-12-19_0150_airport_snow-rabbit",
      "title": "飛行場強盗",
      "crime": "飛行場",
