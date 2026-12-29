@@ -30,10 +30,10 @@ python3 -m http.server 8790 --bind 127.0.0.1
 
 リポジトリのいちばん上のフォルダで動かします。
 
-位置を直すときは `build/spec.py` を書き換えてから、経路を作り直します（全員で約50秒。後ろに人の id を付けると、その人だけ。初めての1回は全員で動かす）。
+位置を直すときは `build/spec.py` を書き換えてから、経路を作り直します（全員で約30秒。後ろに人の id を付けると、その人だけ。初めての1回は全員で動かす）。
 
 ```bash
-uv run --no-project --with numpy,scipy python servers/vcr-story/2026-12-19_0010_union_shenrir/build/build.py
+uv run skills/gta-rp-3d-replay/scripts/solve_under.py servers/vcr-story/2026-12-19_0010_union_shenrir
 ```
 
 位置や出来事を変えたら、おまかせの切り替え表も作り直します。

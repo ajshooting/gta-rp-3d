@@ -20,7 +20,7 @@ def sec(s):
 
 def alt(k, *cut, add=(), top=440):
     """高度計を読んだ値（0 と、一瞬だけ跳んだ値と、cut の間は除く）。add = 画面で見た高さ [(時刻, 高さ)]"""
-    d = json.loads((B / f'auto/{k}.alt.json').read_text()); L = sorted((d['t0'] + SHIFT.get(k, 0) + d['step'] * int(i), z) for i, z in d['alt'].items() if 5 < z < top)
+    d = json.loads((B / f'measured/{k}.alt.json').read_text()); L = sorted((d['t0'] + SHIFT.get(k, 0) + d['step'] * int(i), z) for i, z in d['alt'].items() if 5 < z < top)
     L = [q for i, q in enumerate(L) if not (0 < i < len(L) - 1 and abs(q[1] - L[i - 1][1]) > 60 and abs(q[1] - L[i + 1][1]) > 60 and (q[1] - L[i - 1][1]) * (q[1] - L[i + 1][1]) > 0)]
     return sorted([q for q in L if not any(sec(a) <= q[0] <= sec(b) for a, b in cut)] + [(sec(t), z) for t, z in add])
 

@@ -34,13 +34,13 @@ def ship(fw, lt): return round(CX + fw * FX - lt * FY, 1), round(CY + fw * FY + 
 
 def read(k, a, b, lo=0.5, far=None):
     """測った点 [(時刻, x, y, 表示)]。far = 客船の中心からこの距離までの点だけ"""
-    f = B / f'measured/{k}.json'; f = f if f.exists() else B / f'auto/{k}.json'; P = json.loads(f.read_text())['P']
+    P = json.loads((B / f'measured/{k}.json').read_text())['P']
     return sorted((TIME(k, int(n)), v[1], v[2], v[4]) for n, v in P.items() if v[0] >= lo and sec(a) <= TIME(k, int(n)) <= sec(b) and (not far or math.dist(v[1:3], (CX, CY)) < far))
 
 
 def alt(k, *cut, add=(), lo=0.5, hi=600):
     """高度計を読んだ値（一瞬だけ跳んだ値と、cut の間は除く）。add = 着陸した所などの、分かっている高さ [(時刻, 高さ)]"""
-    f = B / f'measured/{k}.alt.json'; d = json.loads((f if f.exists() else B / f'auto/{k}.alt.json').read_text()); L = sorted((TIME(k, int(i)), z) for i, z in d['alt'].items() if lo < z < hi)
+    f = B / f'measured/{k}.alt.json'; d = json.loads(f.read_text()); L = sorted((TIME(k, int(i)), z) for i, z in d['alt'].items() if lo < z < hi)
     for _ in range(2): L = [q for i, q in enumerate(L) if not (0 < i < len(L) - 1 and min(abs(q[1] - L[i - 1][1]), abs(q[1] - L[i + 1][1])) > 60 and (q[1] - L[i - 1][1]) * (q[1] - L[i + 1][1]) > 0)]
     return sorted([q for q in L if not any(sec(a) <= q[0] <= sec(b) for a, b in cut)] + [(sec(t), z) for t, z in add])
 
