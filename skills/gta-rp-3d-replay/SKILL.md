@@ -78,6 +78,7 @@ description: "GTA RP（VCR STORY などのストリーマーサーバー）の�
 | `terrain.py` | 地面の高さを、街の外（山など）まで広げる。できた地図のフォルダを場面の `map.js` が指せば、`solve_tracks.py` も同じ物を使う |
 | `blocks.py` | 建物を、壁がまっすぐな形 `blocks.js` にする。場面の中心を細かくしたいときに作り直す。1か所足すだけなら `add`、街の外の施設なら `add --wide` |
 | `flat.py` | **公開用の街**を、平面の地図・真上からの写真・測った人の動きから作る（`assets/maps/flat/`。ゲームの3Dの形は使わない）。場面を足したら `map.flat.js` を置いて走らせ直す。建物の高さは、部品の `shadow.py` が写真の影の長さから解く |
+| `gif.mjs` | 場面の一部を早送りの GIF にする（README やお知らせ用）。公開用の地図で、配信の窓は写さない。Chrome と `ffmpeg` が要る |
 | `site.mjs` | 公開する一式を、使うファイルだけたどって集める。git に入れない物が混ざっていたら止まる。`.github/workflows/pages.yml` が push のたびに走らせる |
 | `catalog.mjs` | 選ぶ画面の一覧 `catalog.json` を作る。場面を足したら走らせる |
 | `downs.mjs` | だれが倒したかを調べる下ごしらえ。倒れた人ごとに近くにいた敵を出し、`--cap` でその人たちの画面を1秒おきに切り出す仕事を書く |
