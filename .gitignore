@@ -30,6 +30,9 @@ skills/gta-rp-3d-replay/assets/ui/
 
 # FollowBoard の位置の記録の写しと、それを含む名簿
 servers/*/*/build/measured/*.rough.json
+servers/vcr-story/2026-12-19_0017_cruise_foxy-tempest/build/measured/amaru.json
+servers/vcr-story/2026-12-19_0017_cruise_foxy-tempest/build/measured/pepper.json
+servers/vcr-story/2026-12-19_0017_cruise_foxy-tempest/build/measured/vanilla.json
 servers/vcr-story/2026-12-19_0150_airport_snow-rabbit/build/measured/s0114.json
 servers/vcr-story/2026-12-19_0150_airport_snow-rabbit/build/measured/s0315.json
 servers/vcr-story/2026-12-24_0140_pacific_capella/build/measured/s0231.json

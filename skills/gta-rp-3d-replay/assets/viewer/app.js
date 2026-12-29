@@ -154,7 +154,7 @@ function heightAt(x, y) {
   const i1 = Math.min(W - 1, i + 1), j1 = Math.min(H - 1, j + 1);
   return (hgt[j * W + i] * (1 - u) + hgt[j * W + i1] * u) * (1 - v) + (hgt[j1 * W + i] * (1 - u) + hgt[j1 * W + i1] * u) * v;
 }
-const groundZ = (x, y) => Math.max(0, heightAt(x, y), x < -1640 && (pierDist(x, y) < 12 || (Math.abs(x - PIER.end.x) < 27 && Math.abs(y - PIER.end.y) < 27)) ? 8.6 : 0);
+const groundZ = (x, y) => Math.max(0, heightAt(x, y), x < -1640 && (pierDist(x, y) < 12 || (Math.abs(x - PIER.end.x) < 27 && Math.abs(y - PIER.end.y) < 27)) ? PIER.z : 0);
 // 地下を見ているあいだ、穴の中では「地面」を地下の床にする（カメラの下限や、回転の中心に使う）
 const inShop = (x, y) => HOLE?.room && Math.hypot(x - HOLE.x, y - HOLE.y) < HOLE.r; // 店のまわり。坂に建つ店では、1階でも地面の高さの記録より低いことがあるので、地下かどうかは店の1階の床で決める
 const inHole = (x, y) => HOLE && !HOLE.room && state.under && Math.hypot(x - HOLE.x, y - HOLE.y) < HOLE.r;
@@ -368,8 +368,8 @@ const places = []; // 地名の札（名札の配置で、遠いときの間引�
 const placeHtml = (name) => esc(name).replace(/（.*）$/, (m) => `<span>${m}</span>`);
 function buildLandmarks() {
   const deck = M(0x8a7a66), con = M(0xc9c3b6), white = M(0xf2f2ee);
-  for (let i = 0; i < PIER.line.length - 1; i++) segBox(PIER.line[i], PIER.line[i + 1], 7.6, 24, 2, deck);
-  const pe = new THREE.Mesh(new THREE.BoxGeometry(54, 2, 54), deck); pe.position.copy(V(PIER.end.x, PIER.end.y, 7.6)); scene.add(pe);
+  for (let i = 0; i < PIER.line.length - 1; i++) segBox(PIER.line[i], PIER.line[i + 1], PIER.z - 1, 24, 2, deck);
+  const pe = new THREE.Mesh(new THREE.BoxGeometry(54, 2, 54), deck); pe.position.copy(V(PIER.end.x, PIER.end.y, PIER.z - 1)); scene.add(pe);
   // 観覧車
   ferris = new THREE.Group();
   const ring = new THREE.Mesh(new THREE.TorusGeometry(30, 0.9, 8, 48), M(0xff4d6d, { emissive: 0x330000 }));
@@ -379,10 +379,10 @@ function buildLandmarks() {
     const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 30), M(0xe8e8e8)); sp.position.set(Math.cos(a) * 15, Math.sin(a) * 15, 0); sp.rotation.z = a - Math.PI / 2; ferris.add(sp);
     const gd = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 2.6), M([0xffd166, 0x4cc9f0, 0xf72585][k % 3])); gd.position.set(Math.cos(a) * 30, Math.sin(a) * 30, 0); ferris.add(gd);
   }
-  const fp = V(PIER.ferris.x, PIER.ferris.y, 8.6 + 33);
+  const fp = V(PIER.ferris.x, PIER.ferris.y, PIER.z + 33);
   ferris.position.copy(fp); ferris.rotation.y = -Math.atan2(-(PIER.line[2].y - PIER.line[0].y), PIER.line[2].x - PIER.line[0].x);
   scene.add(ferris);
-  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.4, 34), M(0xd0d0d0)); leg.position.copy(V(PIER.ferris.x, PIER.ferris.y, 8.6 + 17)); scene.add(leg);
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 1.4, 34), M(0xd0d0d0)); leg.position.copy(V(PIER.ferris.x, PIER.ferris.y, PIER.z + 17)); scene.add(leg);
 
   // 屋上にヘリが降りる高い建物など（z=屋上の高さ）
   const wall = M(0xd9d4c8), rim2 = M(0x8d8a84); clearMats.push(wall, rim2);
