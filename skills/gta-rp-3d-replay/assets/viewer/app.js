@@ -517,6 +517,28 @@ function buildProps(parent) {
       for (const [x0, x1, y0, y1, z0, z1, c, o] of p.blocks || []) box(x0, x1, y0, y1, z0, z1, c, o ? { transparent: true, opacity: o, depthWrite: false } : undefined);
       for (const [x, ya, za, yb, zb, w] of p.ramps || []) { const l = Math.hypot(yb - ya, zb - za), b = B(w, 0.25, l, 0xb9b3a4); b.position.set(x - p.x, (za + zb) / 2, -((ya + yb) / 2 - p.y)); b.rotation.x = Math.atan2(zb - za, yb - ya); g.add(b); }
       return g; },
+    rig: (p) => { // 海の上のやぐら（オイルリグ）。座標は p を原点にした [横, 奥, 高さ]（rot で回す）。boxes = [x0, x1, y0, y1, z0, z1, 色, 透け]、tubes = [端, 端, 半径, 色]、bars = [端, 端, 太さ, 色]、stairs = [下の端, 上の端, 幅]、rails = 足元の折れ線、towers = 四角い格子の塔。部品が多いので、色ごとに1つにまとめて描く
+      const g = new THREE.Group(), S = new Map(), at = ([x, y, z]) => new THREE.Vector3(x, z, -y), Q0 = new THREE.Quaternion(), geo = { box: new THREE.BoxGeometry(1, 1, 1), tube: new THREE.CylinderGeometry(1, 1, 1, 16), lamp: new THREE.SphereGeometry(1, 8, 6) };
+      const put = (k, c, o, pos, q, sx, sy, sz) => { const i = `${k}|${c}|${o || ''}`; if (!S.has(i)) S.set(i, []); S.get(i).push(new THREE.Matrix4().compose(pos, q, new THREE.Vector3(sx, sy, sz))); };
+      const rod = (k, a, b, w, c) => { const d = b.clone().sub(a), l = d.length(); put(k, c, 0, a.clone().add(b).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(UP, d.divideScalar(l)), w, l, w); }, Y = 0xd6a51f;
+      const rail = (P) => P.slice(1).forEach((b, i) => { const a = P[i], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2.4)); for (const h of [0.55, 1.05]) rod('box', at([a[0], a[1], a[2] + h]), at([b[0], b[1], b[2] + h]), 0.07, Y); for (let k = 0; k <= n; k++) { const q = [0, 1, 2].map((j) => a[j] + (b[j] - a[j]) * k / n); rod('box', at(q), at([q[0], q[1], q[2] + 1.05]), 0.07, Y); } });
+      for (const [x0, x1, y0, y1, z0, z1, c, o] of p.boxes || []) put('box', c, o, at([(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2]), Q0, x1 - x0, z1 - z0, y1 - y0);
+      for (const q of p.tubes || []) rod('tube', at(q), at(q.slice(3)), q[6], q[7]);
+      for (const q of p.bars || []) rod('box', at(q), at(q.slice(3)), q[6], q[7]);
+      for (const [x0, y0, z0, x1, y1, z1, w] of p.stairs || []) {
+        const n = Math.max(2, Math.round((z1 - z0) / 0.32)), l = Math.hypot(x1 - x0, y1 - y0), nx = -(y1 - y0) / l * w / 2, ny = (x1 - x0) / l * w / 2, q = new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(y1 - y0, x1 - x0) * -1);
+        for (let k = 0; k < n; k++) { const u = (k + 0.5) / n; put('box', 0x55595c, 0, at([x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, z0 + (z1 - z0) * (k + 1) / n - 0.05]), q, l / n * 1.05, 0.08, w); }
+        for (const s of [-1, 1]) { const a = [x0 + nx * s, y0 + ny * s, z0], b = [x1 + nx * s, y1 + ny * s, z1]; rod('box', at(a), at(b), 0.2, Y); rail([a, b]); }
+      }
+      for (const P of p.rails || []) rail(P);
+      for (const [x, y, z0, h0, z1, h1, c, n] of p.towers || []) for (let k = 0; k < n; k++) {
+        const L = [k / n, (k + 1) / n].map((u) => [h0 + (h1 - h0) * u, z0 + (z1 - z0) * u]), C = L.map(([h, z]) => [[-h, -h], [h, -h], [h, h], [-h, h]].map(([a, b]) => at([x + a, y + b, z])));
+        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; rod('box', C[0][i], C[1][i], 0.4, c); rod('box', C[1][i], C[1][j], 0.22, c); rod('box', C[0][i], C[1][j], 0.18, c); rod('box', C[0][j], C[1][i], 0.18, c); }
+      }
+      for (const q of p.lamps || []) put('lamp', q[3], 'lit', at(q), Q0, 0.35, 0.35, 0.35);
+      for (const [i, L] of S) { const [k, c, o] = i.split('|'), lit = o === 'lit', m = new THREE.InstancedMesh(geo[k], lit ? new THREE.MeshBasicMaterial({ color: +c }) : M(+c, o ? { transparent: true, opacity: +o, depthWrite: false } : {}), L.length); L.forEach((q, j) => m.setMatrixAt(j, q)); g.add(m); }
+      if (p.circle) { const [x, y, z, r, c] = p.circle, m = new THREE.Mesh(new THREE.RingGeometry(r - 0.5, r, 48).rotateX(-Math.PI / 2), M(c)); m.position.copy(at([x, y, z])); g.add(m); }
+      return g; },
     tank: (p) => { // 円い貯蔵タンク（r = 半径、h = 地面から天板まで。まわりに歩ける足場と手すりが付く）
       const g = new THREE.Group(), add = (geo, c, y) => { const m = new THREE.Mesh(geo, M(c, { side: THREE.DoubleSide })); m.position.y = y; g.add(m); }, tube = (r, y, w) => add(new THREE.TorusGeometry(r, w, 6, 48).rotateX(Math.PI / 2), 0xc98f35, y);
       add(new THREE.CylinderGeometry(p.r, p.r, p.h, 48), p.color || 0x2f5a45, p.h / 2); add(new THREE.CylinderGeometry(p.r - 0.4, p.r - 0.4, 0.1, 48), 0xb39a78, p.h + 0.05); add(new THREE.RingGeometry(p.r, p.r + 1.6, 48).rotateX(-Math.PI / 2), 0x8c8474, p.h); tube(p.r + 1.6, p.h + 1, 0.07); tube(p.r + 1.6, p.h + 0.5, 0.05); return g; },
@@ -1255,7 +1277,7 @@ let selAt = 0;
 function select(id, fly) {
   const prev = following()?.clone(); // 追尾中に別の人へ移るときは、いまの人との距離を引き継ぐ
   state.sel = id; selAt = performance.now(); if (fly) setCam(false);
-  const o = actorObjs.get(id); const p = o && (o.info || actorAt(o.a, state.t));
+  const o = actorObjs.get(id); const p = o && (actorAt(o.a, state.t) || o.info); // o.info は1コマ前の物。時刻を動かした直後に選ぶと、前にいた場所へ飛んでしまう
   if (fly && p) {
     const v = V(p.x, p.y, p.z);
     // いまの向きと距離をなるべく保ったまま、その人の正面へ移る（選ぶたびに拡大率が変わらないように）

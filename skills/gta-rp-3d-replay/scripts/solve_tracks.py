@@ -390,6 +390,14 @@ def points(k, lo):
     return {round(spec.TIME(k, int(n)), 1): v for n, v in json.load(open(f))["P"].items() if v[0] >= lo} if f.exists() else {}
 
 
+def place(D, k, t):
+    """できた経路の、時刻 t の場所（同乗なら、乗せた人の場所）"""
+    L = D[k]; n = next((i for i, q in enumerate(L) if q["t"] > t), len(L)); a, b = L[max(0, n - 1)], L[min(n, len(L) - 1)]
+    if a["mode"] == "ride": return place(D, a["with"], t)
+    if b["mode"] == "ride" or b["t"] <= a["t"]: return a["x"], a["y"]
+    f = min(1, max(0, (t - a["t"]) / (b["t"] - a["t"]))); return a["x"] + (b["x"] - a["x"]) * f, a["y"] + (b["y"] - a["y"]) * f
+
+
 def person(k):
     s = S.get(k, {}); P = {} if s.get("nofile") else points(s.get("src", k), s.get("min", 0.5))
     drop = [(T(p), T(q)) for p, q in s.get("drop", ())]; P = {t: v for t, v in P.items() if START - 20 <= t <= END + 20 and not any(p <= t <= q for p, q in drop)}
@@ -586,5 +594,5 @@ if __name__ == "__main__":
             r = [round(q["t"], 1), M.index(q["mode"]), "高中低".index(q["conf"]), NT.index(n) if n else -1, bool(q.get("jump")) + 2 * bool(q.get("hard")) + 4 * bool(q.get("tight"))]
             rows.append(r + ([q["with"]] if q["mode"] == "ride" else [round(q["x"], 1), round(q["y"], 1), None if q["z"] is None else round(q["z"], 1)]))
         out.append(f" {k}:" + json.dumps(rows, ensure_ascii=False, separators=(",", ":")))
-    (SC / "tracks.js").write_text("// 測定した経路: [秒, 動き, 確かさ, 説明, 印, x, y, z] か [秒, …, 同乗の相手]\nexport const MODES=" + json.dumps(M) + ";\nexport const NOTES=" + json.dumps(NT, ensure_ascii=False) + ";\nexport const TRACKS={\n" + ",\n".join(out) + "\n};\n// 位置を読めたコマの数（[読めた数, 見たコマの数]）\nexport const MEASURED=" + json.dumps({k: [sum(START <= t <= END for t in points(k, 0.5)), int((END - START) // getattr(spec, 'STEP', 5)) + 1] for k in old if (B / f"measured/{k}.json").exists()}) + ";\n")
+    (SC / "tracks.js").write_text("// 測定した経路: [秒, 動き, 確かさ, 説明, 印, x, y, z] か [秒, …, 同乗の相手]\nexport const MODES=" + json.dumps(M) + ";\nexport const NOTES=" + json.dumps(NT, ensure_ascii=False) + ";\nexport const TRACKS={\n" + ",\n".join(out) + "\n};\n// 位置を読めたコマの数（[経路と60m以内で合った数, 見たコマの数]）\nexport const MEASURED=" + json.dumps({k: [sum(START <= t <= END and math.dist(v[1:3], place(old, k, t)) < 60 for t, v in points(k, 0.5).items()), int((END - START) // getattr(spec, 'STEP', 5)) + 1] for k in old if (B / f"measured/{k}.json").exists()}) + ";\n")
     print(len(old), "人", sum(map(len, old.values())), "点", (SC / "tracks.js").stat().st_size // 1024, "KB")

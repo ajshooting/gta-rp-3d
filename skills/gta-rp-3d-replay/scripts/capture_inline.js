@@ -47,6 +47,14 @@ async function auto(id){const q=(window.GJ||{})[id||key()];G.names=null;if(!q)re
 const save=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([G.names.map(n=>out(n)).join('\n').replace(/ +$/gm,'')],{type:'text/plain'}));a.download='gta-'+G.names[0].split('-')[0]+'-'+Date.now()+'.txt';a.click();return a.download};
 // 1回の戻り値を約3MBに分ける。await G.parts() → 全部で何個か（「まだ」ならもう一度）、await G.parts(0), await G.parts(1), … → 中身（import_sheets.py がつなぐ）
 // 画像にするのは裏で行う（toDataURL だと、大きなシートでページが固まり、時間切れになる）
-let P=null;const parts=async i=>{if(!G.names)return 'まだ終わっていません：'+(G.msg||'G.auto() を先に');if(!P||P.k!==G.names.join()){const p=P={k:G.names.join(),L:null};(async()=>{const L=[];for(const n of G.names)for(const [k,s] of Object.entries(J[n].S)){const b=await new Promise(r=>s.c.toBlob(r,'image/webp',.9)),d=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)}),N=3e6,t=Math.ceil(d.length/N);for(let z=0;z<t;z++)L.push('##'+n+'.'+k+'|'+[s.w,s.h,s.cols,J[n].n].join(',')+'|'+z+'/'+t+'|'+d.slice(z*N,(z+1)*N)+'##')}p.L=L})()}
+const pack=async names=>{const L=[];for(const n of names)for(const [k,s] of Object.entries(J[n].S)){const b=await new Promise(r=>s.c.toBlob(r,'image/webp',.9)),d=await new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(',')[1]);f.readAsDataURL(b)}),N=3e6,t=Math.ceil(d.length/N);for(let z=0;z<t;z++)L.push('##'+n+'.'+k+'|'+[s.w,s.h,s.cols,J[n].n].join(',')+'|'+z+'/'+t+'|'+d.slice(z*N,(z+1)*N)+'##')}return L};
+let P=null;const parts=async i=>{if(!G.names)return 'まだ終わっていません：'+(G.msg||'G.auto() を先に');if(!P||P.k!==G.names.join()){const p=P={k:G.names.join(),L:null};pack(G.names).then(L=>p.L=L)}
  for(let z=0;z<100&&!P.L;z++)await wait(250);return !P.L?'まだ':i==null?P.L.length:P.L[i]+' '.repeat(60000)};
-return{cap,fin,stat,out,T,J,vid,hms,auto,save,parts}})();'ok'
+// 何人ぶんかを、1つのタブで続けて切り出す。G.many() で GJ の仕事を全部（YouTube なら YouTube、Twitch なら Twitch の動画だけ）、G.many(['動画のID', …]) で選んだ物だけ。1人終わるごとに画像に縮めてためるので、メモリが増えない
+// 待たずに返る。進み具合は G.now と G.log。終わったら（途中でも）G.pull(0) → 先頭に「次=n/全部」と出るので、G.pull(n) を続ける
+const many=L=>{const yt=document.querySelector('#movie_player'),hush=()=>{yt?.mute?.();document.querySelectorAll('video').forEach(v=>v.muted=true)};G.log=[];G.box=[];(async()=>{for(const id of L||Object.keys(window.GJ||{}).filter(id=>/^\d{9,}$/.test(id)!==!!yt)){G.now=id;const q=GJ[id],d0=vid(3)?.duration;
+ if((yt?yt.getVideoData().video_id:key())!==id){if(yt)yt.loadVideoById(id,Math.max(0,q[0].j0+q[0].times.find(t=>t!=null)));else{history.pushState({},'','/videos/'+id);dispatchEvent(new PopStateEvent('popstate',{state:{}}))}
+  let k=0;for(;k<600;k++){await wait(500);hush();const v=vid(3);if(v&&v.duration!==d0&&!ad())break}if(k>=600){G.log.push(id+' 切りかわらない');continue}await wait(2000)}
+ hush();const m=await auto(id);G.log.push(id+' '+m);const ok=(G.names||[]).filter(n=>!J[n].err);G.box.push(...await pack(ok));for(const n of G.names||[])for(const s of Object.values(J[n].S))s.c.width=s.c.height=1}G.names=null;G.now='全部終わり'})();return'started'};
+const pull=(i,max=3.2e6)=>{let o='',k=i;for(;k<G.box.length&&(!o||o.length+G.box[k].length<max);k++)o+=G.box[k]+'\n';return'次='+k+'/'+G.box.length+' '+G.now+'\n'+o+' '.repeat(60000)};
+return{cap,fin,stat,out,T,J,vid,hms,auto,save,parts,many,pull}})();'ok'

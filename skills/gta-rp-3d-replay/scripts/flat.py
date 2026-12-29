@@ -84,7 +84,7 @@ def scenes(R):
     for s in S:
         d = Path(s["dir"]); m = re.search(r"X0: m\.X0 \+ (-?[\d.]+), Y1: m\.Y1 - (-?[\d.]+)", (d / "map.flat.js").read_text()); s["dx"], s["dy"] = (float(m[1]), -float(m[2])) if m else (0, 0)  # 場面の座標のずれを、地図に合わせて戻す
         s["keys"] = [[(t, k, x - s["dx"], y - s["dy"], z) for t, k, x, y, z in a] for a in s["keys"]]; f = d / "decks.js"; s["decks"] = json.loads(re.search(r"DECKS = (\[.*\]);", re.sub(r"//.*", "", f.read_text()), re.S)[1]) if f.exists() else []
-        f = d / "ship.js"; s["hull"] = np.array(json.loads(re.search(r"SHIP = (\{.*?\n\});", f.read_text(), re.S)[1])["hull"], np.float32) if f.exists() else None  # 停まっている船。乗っている人の高さは、地面にも屋上にも使わない
+        f = next((q for q in (d / "ship.js", d / "rig.js") if q.exists()), None); s["hull"] = np.array(json.loads(re.search(r"(?:SHIP|RIG) = (\{.*?\n\});", f.read_text(), re.S)[1])["hull"], np.float32) if f else None  # 停まっている船と、海の上のリグ。乗っている人の高さは、地面にも屋上にも使わない
         if s["hull"] is not None: s["keys"] = [[k for k in a if k[1] == "heli" or cv2.pointPolygonTest(s["hull"], (float(k[2]), float(k[3])), True) < -1] for a in s["keys"]]
     return S
 

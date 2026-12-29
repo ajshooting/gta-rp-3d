@@ -414,7 +414,8 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
 }
 try { await import('./app.js'); sessionStorage.removeItem('retry'); } catch (e) {
   console.error(e);
-  if (sessionStorage.getItem('retry') !== location.search) { sessionStorage.setItem('retry', location.search); location.reload(); } // 通信が一瞬切れただけのことがあるので、1回だけ開き直す
+  const [q, n] = (sessionStorage.getItem('retry') || '').split('|'), k = q === location.search ? +n || 0 : 0;
+  if (k < 3) { sessionStorage.setItem('retry', `${location.search}|${k + 1}`); setTimeout(() => location.reload(), 400 * k); } // 手元のサーバーは、PCが混んでいると接続を切ることがある。3回まで開き直す
   else document.getElementById('loading').innerHTML = 'この場面を開けませんでした。<a href="../">場面を選び直す</a>';
 }
 </script>
