@@ -1,6 +1,6 @@
 # 画面を1回見て、あとは機械で下書きを作る（`auto.py`）
 
-最初に AI が各配信の画面を1回だけ見て、時計やミニマップの場所を `screens.json`（画面の見取り図）に書く。それを渡すと、時計合わせ・位置・ダウン・同乗を機械が測り、3Dの下書きまで作る。macOS だけ（文字の読み取りに macOS の Vision を使う）。
+最初に AI が各配信の画面を1回だけ見て、時計やミニマップの場所を `screens.json`（画面の見取り図）に書く。それを渡すと、時計合わせ・位置・ダウン・同乗を機械が測り、3Dの下書きまで作る。macOS と Windows（Linux も）で動く。
 
 分けている理由：**場所を見つけるのは AI が速くて正確、同じ場所を何百コマも測るのは機械が速くて正確**。機械に場所まで探させると、6人のうち4人で外した（無線の一覧を地図と思い込む、本人が自分で出している時計を拾う、枠が5〜6%下にずれる）。AI が絵を見れば、全員ぶん直せた。
 
@@ -166,7 +166,7 @@ uv run auto.py go <場面フォルダ>
 3. `spec.py` を書く。書いたら `AUTO = True` と `data.js` の1行目を消す（残っていると `go` が上書きする）
 4. `rematch.py <場面>`（出すだけ）→ `--write` で、車・ヘリの抜けを埋める
 5. `solve_tracks.py` →「跳び」の一覧をなくす（病院への復帰など、本当に一気に移る所だけ残す）→ `look.py fix` → `look.py clock`
-6. `look.py trace` で車とヘリを全員測り直し、5 をもう一度 → `look.py holes`（測れていない長い区間・縮尺の食い違い・速すぎる点・向きと逆へ進む点）→ `look.py gauge`（乗り降りの時刻）→ `look.py bells`（警察の時計）→ `look.py redo` で範囲を絞って測り直す。読めない間は `look.py see` と `pace`（[measure.md](measure.md) の「抜けた間を照合し直す」）→ 5 に戻る
+6. `look.py trace` で車とヘリを全員測り直し、5 をもう一度 → `look.py holes`（測れていない長い区間・縮尺の食い違い・速すぎる点・向きと逆へ進む点）→ `look.py gauge`（乗り降りの時刻）→ `look.py bells`（警察の時計）→ `look.py mates`（同乗の書きもらし）→ `look.py redo` で範囲を絞って測り直す。読めない間は `look.py see` と `pace`（[measure.md](measure.md) の「抜けた間を照合し直す」）→ 5 に戻る
 7. `data.js` の出来事・生死・説明を書く。時刻は `spec.py` と同じ値にする
 8. `director.mjs` → `check_data.mjs` → `catalog.mjs` → ブラウザ
 
