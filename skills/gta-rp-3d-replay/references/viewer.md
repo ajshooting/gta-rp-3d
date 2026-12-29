@@ -18,9 +18,9 @@ servers/<サーバー>/<日付_時刻_犯罪_組織>/  例 2026-12-17_2020_jewel
 | `data.js` | だれが何をしたか。**場面ごとに全部書く**。`servers/sample/demo/data.js` を写し、中のコメントに沿って直す。`SCENE.meta` に `crime` `group` `result` `date` `time` を書くと、一覧に出る |
 | `map.js` | 使う地図を選ぶ。`MASK`（海・道路の区分。必ず要る）、`TERRAIN`（地面）、`ROOFS`（屋根の高さ）、`BLOCKS`（建物の形。あれば `ROOFS` より優先。無ければ3mの箱の集まりになり、斜めの街路がギザギザに見える）、`UNDER`（地下）、`ROOM`（店内） |
 | `map.flat.js` | 公開用の地図。`map.js` の地図（ゲームのデータから作った物）が無いときに使われる。書き方は下の「公開する」 |
-| `tracks.js` | 測った経路。`solve_tracks.py` か `build_tracks.py` の出力 |
+| `tracks.js` | 測った経路。`solve_tracks.py`（元からある地下は `solve_under.py`）の出力 |
 | `plan.js` | 「おまかせ」の台本。手で書かない → `node scripts/director.mjs <場面のフォルダ>` |
-| `build/` | 作り直すための材料（`spec.py` と `measured/*.json`）。消さない |
+| `build/` | 作り直すための材料。`spec.py` と `measured/`（位置と、高度の `*.alt.json`）は消さない。`auto/` は途中の結果、`cap/` は切り出した画面で、測り直さないなら消してよい |
 
 `data.js` の `EVENTS` と `KILLS`：
 

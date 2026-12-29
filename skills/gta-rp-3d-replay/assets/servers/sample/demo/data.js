@@ -56,7 +56,7 @@ export const CAMERAS = [
 
 // mode: heli boat pboat car bike foot diver lying ride wreck gap（gap=位置不明。3Dに出さない）
 // state: alive down dead hospital arrested unknown
-// キーの印: jump=瞬間移動（病院への搬送など） / hard=なめらかにしない一瞬（激突・墜落） / tight=地下の通路に沿わせた点（build_tracks.py が付ける。角を丸めすぎない）
+// キーの印: jump=瞬間移動（病院への搬送など） / hard=なめらかにしない一瞬（激突・墜落） / tight=地下の通路に沿わせた点（solve_under.py が付ける。角を丸めすぎない）
 export const ACTORS = [
   {
     id: 'a', name: 'サンプルA', team: 'gang', color: '#ff7a1a', role: '強盗チーム（ヘリ）',

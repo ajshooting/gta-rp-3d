@@ -9,7 +9,7 @@
   uv run floor.py levels floor.npz -60 -525                     その地点にある床の高さを全部出す
   uv run floor.py check floor.npz tmp/bake.bin tmp/bake.json    3Dに出る動きが床から外れる時間（先に bake.mjs）
 
-動きを沿わせるのは build_tracks.py から使う（tracks.json の "floor" と、区間の "under": true）。
+動きを沿わせるのは solve_under.py から使う（spec.py の FLOOR と u）。
 考え方：測った点はたいてい通路の中にある。外れるのは、点と点の間をなめらかにつないだ線。
 だから外れた区間だけ、測った点を残して、その間を「床の上の道のり」で結び直す。
 """

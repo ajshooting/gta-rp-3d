@@ -33,7 +33,7 @@ Rockstar Games の決まり（[ファン向けの方針](https://support.rocksta
 | `los-santos/terrain.js` `roofs.js` `mapmask.js` | 地面の高さ（12m間隔）、屋根の高さ（3m間隔）、地図の区分 | x −2300〜1504、y −3504〜600 |
 | `los-santos/blocks.js` | 建物の形（壁がまっすぐな柱）。ビューアが使い、`solve_tracks.py` が屋上の人を屋根に載せるのにも使う | 街全体。細かい範囲は、宝石店（−630, −235）とユニオン銀行（0, −680）の半径560m、空港（−1330, −2750）の半径700m、桃の拠点（−171, −1480）の半径255m、パシフィック銀行（250, 215）とメイズ銀行（−1390, −545）の半径420m、警察署（445, −985）の半径220m。ほかは3m間隔の高さから起こした物 |
 | `san-andreas/terrain.js` `mapmask.js` | 島全体の地面の高さ（12m間隔）と、地図の区分 | x −3500〜3000、y −3504〜7000 |
-| `union-underground/floor.npz` | 1m間隔の地下の床。`floor.py` と `build_tracks.py` で使う | x −260〜365、y −975〜−385 |
+| `union-underground/floor.npz` | 1m間隔の地下の床。`floor.py` と `solve_under.py` で使う | x −260〜365、y −975〜−385 |
 | `union-underground/undermesh.js` `zones.json` | 3Dで見せる地下の形と、区画の色分け | 同上 |
 | `vangelico-vcr/room.js` | 宝石店の店内（VCR STORY 独自の内装。自作） | 店の中だけ |
 

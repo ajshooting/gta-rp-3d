@@ -192,7 +192,7 @@ def measure(z):
     else: print(f"{k}: ダウンの帯の手本（assets/ui/{c['down']}）が無いので、ダウンは探さない"); on, sc_ = [], 1  # 手本は配信の画面から作った物なので、リポジトリには入れていない
     r["down"], r["bar"] = [[q["t0"] + c["step"] * a, q["t0"] + c["step"] * b] for a, b in rd.spans(on)], sc_
     if (cap / f"{k}-2.a.webp").exists() and S.get("alt"):
-        w, h, cols, n = (cap / f"{k}-2.a.meta").read_text().split(",")[:4]; x, y, cw, ch = q["crop"]["a"]; b = S["alt"]; g = o / f"{k}.alt.json"
+        w, h, cols, n = (cap / f"{k}-2.a.meta").read_text().split(",")[:4]; x, y, cw, ch = q["crop"]["a"]; b = S["alt"]; g = Path(B) / "measured" / f"{k}.alt.json"; g.parent.mkdir(exist_ok=True)
         run("altimeter.py", "--sheet", cap / f"{k}-2.a.webp", "--cell", f"{w}x{h}", "--cols", cols, "--rows", 999, "--n", n, "--t0", q["t0"], "--step", c["step"], "--center", ((b[0] + b[2]) / 200 - x) / cw, ((b[1] + b[3]) / 200 - y) / ch, "--radius", (b[2] - b[0]) / 200 / cw, "--out", g); r["alt"] = {int(i): v for i, v in json.load(open(g))["alt"].items()}
     return k, r
 
