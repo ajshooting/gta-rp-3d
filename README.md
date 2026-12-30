@@ -122,6 +122,23 @@ node skills/gta-rp-3d-replay/scripts/site.mjs . _site
 - 配信の映像・コマと、そこから作った照合用の手本
 - FollowBoard の位置の記録の写し
 
+## 外部サイト
+
+GTA RP の配信者が街のどこにいるかを、地図で見られるサイトです。どれも別の方が作った非公式のもので、このプロジェクトとは関係ありません（2026年12月31日に確認）。
+
+| サイト | 対象 | 見られる物 | ここでの使い道 |
+| --- | --- | --- | --- |
+| [FollowBoard](https://followboard.jp/events/vcr-story-2026/map) | VCR STORY | 配信者の位置、過去の日の再生、配信 | 参加者と配信の一覧、測るときの当たり付け。画面から測れない所は、この位置の記録（粗い）で補った |
+| [にじGTAライバーMAP](https://ide-an.github.io/nijigta-livers-map/) | にじGTA（2024年6月） | ライバーの動きの再生 | 番地の数字から位置を測る考え方を、[技術資料](https://github.com/ide-an/nijigta-livers-map/blob/main/doc/technical_detail.md)から参考にした |
+| [holoGTA 位置マップ](https://hologta-map.pages.dev/) | holoGTA（2024年9月） | ホロメンの動きの再生、その時刻の動画 | 使っていない |
+| [ふくまど！](https://fukumado.jp/game-map/) | ストグラ、VCR GTA | 配信者の位置、過去7日の再生、配信を並べて見る | 使っていない |
+| [gtaservers.org](https://gtaservers.org/nopixel) | NoPixel | 配信者の位置、過去の再生、配信を並べて見る | 使っていない |
+| [Splitlight](https://splitlight.vincentmay.com/map) | NoPixel | 配信者の位置、近くにいる人の配信を並べて見る | 使っていない |
+| [Lofi NoPixel](https://lofi-nopixel.com/map) | NoPixel | 配信者の位置、ギャングの一覧、クリップ | 使っていない |
+| [NoPixel TV](https://nopixeltv.live/) | NoPixel | 配信者の位置、近くの人の配信への自動の切り替え | 使っていない |
+| [NoPixel Link](https://nopixellink.dev/) | NoPixel | 街のニュース・事件・登場人物の一覧、地図 | 使っていない |
+| [NoPixel Map Companion](https://github.com/VoidSector/NoPixel-Map-Companion) | NoPixel | gtaservers.org の位置を見る Windows アプリ。過去の記録つき | 使っていない |
+
 ## 権利について
 
 非公式・非営利の、ファンによる再現です。Rockstar Games、VCR STORY の運営、配信者のみなさんとは関係ありません。Grand Theft Auto V の権利は Rockstar Games に、各配信の権利は配信者にあります。

@@ -23,6 +23,22 @@
 
 Rockstar Games の決まり（[ファン向けの方針](https://support.rockstargames.com/articles/7bNaeoMFTV0iUDGhStTXvz/policy-on-posting-copyrighted-rockstar-games-material)）は、許可や約束ではない。非営利のファン作品には基本的に反対しないとしつつ、いつでも取り下げを求められるとしている。公開するなら、非公式・非営利と権利者を画面に書き、ゲームから取り出した3Dの形は入れない。
 
+## ほかの、位置が見られるサイト
+
+FollowBoard に無いサーバーやイベントをやるときの当たり先。どれも非公式。**中身のデータの取り方と、測った位置との差は確かめていない**（2026-12-31 に、ページを開いて見られる物だけを確かめた）。使う前に、利用規約と、機械で読んでよいかを見る。位置は、FollowBoard と同じく粗い目安として扱い、最後は配信の画面から測る。
+
+| サイト | 対象 | 過去の位置 | 使えそうな所 |
+|---|---|---|---|
+| [ふくまど！](https://fukumado.jp/game-map/) | ストグラ、VCR GTA | 7日前まで | VCR では FollowBoard の抜けの確認。「過去の事件」に、時刻・場所・その場にいた配信者が出るので、場面探しにも使える。7日で消えるので早めに見る |
+| [にじGTAライバーMAP](https://ide-an.github.io/nijigta-livers-map/) | にじGTA（2024年6月） | あり（日付を選ぶ） | にじGTAの場面を作るとき。時刻つきの URL で開ける。作り方の資料は、下の「番地の表」 |
+| [holoGTA 位置マップ](https://hologta-map.pages.dev/) | holoGTA（2024年9月） | あり（DAY1〜7） | holoGTAの場面を作るとき。位置を読む道具 [GTA-Mapping](https://github.com/ideoaves/GTA-Mapping) も公開されている（番地入りの地図との照合。動画を落として使う作りなので、ここの手順ではそのまま使わない） |
+| [gtaservers.org](https://gtaservers.org/nopixel) | NoPixel（Twitch・Kick） | あり（範囲は未確認） | 各配信のミニマップを、1分に数回読んで位置にしている（下の Companion の説明による）。NoPixel をやるなら最初に見る |
+| [NoPixel Map Companion](https://github.com/VoidSector/NoPixel-Map-Companion) | NoPixel | 自分の PC にたまった分など | gtaservers.org の位置を使う Windows アプリ。別々の根拠として数えない |
+| [Splitlight](https://splitlight.vincentmay.com/map) | NoPixel（Twitch・Kick） | 未確認 | 事件の知らせ、近くにいる人の配信。地図の出どころに GTA Servers の名前がある |
+| [Lofi NoPixel](https://lofi-nopixel.com/map) | NoPixel | 未確認 | ギャング・組織の名簿、事件、クリップ |
+| [NoPixel TV](https://nopixeltv.live/) | NoPixel（Twitch） | 無い（いま起きていることだけ） | いま近くにいる人を探すとき |
+| [NoPixel Link](https://nopixellink.dev/) | NoPixel | 未確認 | 登場人物・ニュース・事件・手配の一覧。名簿の確認に |
+
 ## 床のデータ（地下・起伏）
 
 **ロスサントスの街の中なら取得しなくてよい。** 手元の `assets/maps/` に、作った形が入っている（公開しているリポジトリには入れていない。無ければ [maps/README.md](../assets/maps/README.md) の手順で作る）。
