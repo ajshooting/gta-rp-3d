@@ -53,6 +53,43 @@ function parkCore(core) {
 // 待避中のプレーヤーを捨てる。ほかに動いている窓がないときだけ呼ぶこと
 export function drainPool() { for (const k in pool) { for (const c of pool[k]) { try { c.kind === 'youtube' ? c.p.destroy() : 0; } catch (e) {} } pool[k].length = 0; } if (park) park.innerHTML = ''; }
 
+// 録画が消えた・サブスク限定になった Twitch は、エラーを出さず真っ黒のままになる。見られる動画は1秒ほどで長さが届くので、
+// プレーヤーが返事をしているのに（画質の欄が埋まる）GONE_MS のあいだ状態が Idle のまま長さも変わらなければ、見られないとみなす。
+// 差し替えた直後は、前の動画の「準備できた」「再生中」が遅れて届く。状態だけで「見られる」と決めず、長さが was（前の動画の長さ）から変わったかで決める
+const TW_JS = 'https://player.twitch.tv/js/embed/v1.js', GONE_MS = 6000, wait = (ms) => new Promise((f) => setTimeout(f, ms)), twDur = (p) => { try { return p.getDuration() || 0; } catch (e) { return 0; } };
+async function twCheck(p, id, was, stop) { // true 見られる / false 見られない / undefined 決められない / null 返事がない
+  for (let idle = 0, odd = 0, mute = 0; ;) {
+    await wait(250); if (stop && stop()) return;
+    if (document.hidden || !navigator.onLine) continue;
+    let s; try { s = p.getPlayerState(); } catch (e) {}
+    if (!s || !s.quality || s.videoID !== id) { if ((mute += 250) >= 20000) return null; continue; }
+    if (s.duration > 0 && s.duration !== was) return true;
+    if (s.playback === 'Idle') { if ((idle += 250) >= GONE_MS) return false; } else if ((odd += 250) >= GONE_MS) return;
+  }
+}
+function newCore(kind, el, owner) {
+  const c = { kind, owner, p: null, vid: null, ready: false, frame: () => (kind === 'youtube' ? c.p.getIframe() : el), own: (fn) => (...a) => { if (c.owner) fn(c.owner, ...a); }, onReady: () => { c.ready = true; if (c.owner) c.owner.onReady(); } };
+  return c;
+}
+function startTwitch(core, id, sec) {
+  core.vid = id;
+  const p = core.p = new Twitch.Player(core.frame().id, { width: '100%', height: '100%', video: 'v' + id, time: hms(sec), parent: [location.hostname], autoplay: false, muted: true, controls: false });
+  p.addEventListener(Twitch.Player.READY, core.onReady); p.addEventListener(Twitch.Player.PLAYING, core.own((o) => o.onPlaying()));
+}
+// 場面の Twitch を、隠した1つのプレーヤーで順に確かめる（再生はしない。見られるなら1本2秒ほど）。終わったプレーヤーは窓で使い回す
+export async function probeTwitch(vods, tell) {
+  if (!vods.length) return; await loadScript(TW_JS);
+  const box = document.createElement('div'), el = document.createElement('div'); box.id = 'vod-probe'; box.setAttribute('aria-hidden', 'true'); box.inert = true;
+  el.id = 'vp' + (++uid); el.className = 'vp-inner'; box.append(el); document.body.append(box);
+  const core = newCore('twitch', el, null);
+  for (const v of vods) {
+    if (v.lost) continue; const was = core.p ? twDur(core.p) : 0;
+    if (core.p) core.p.setVideo('v' + (core.vid = v.id), 0); else startTwitch(core, v.id, 0);
+    const ok = await twCheck(core.p, v.id, was); if (ok === null) break; if (ok !== undefined) tell(v, ok); await wait(800); // 遅れて届く知らせが落ち着いてから次へ
+  }
+  if (core.p && canMove) { core.ready = true; parkCore(core); } box.remove();
+}
+
 export class VodPlayer {
   // paused: true なら、いったん無音で少しだけ再生してから止める（サムネイルや大きな再生ボタンを残さないため）
   constructor(host, vod, startSec, { paused = true, muted = false, volume = 1 } = {}) {
@@ -66,31 +103,25 @@ export class VodPlayer {
   async init() {
     const list = pool[this.vod.platform], k = list.findIndex((c) => c.ready);
     if (k >= 0 && this.host.isConnected) { // 使い回し
-      const core = list.splice(k, 1)[0]; core.owner = this; this.core = core; this.p = core.p;
+      const core = list.splice(k, 1)[0], same = core.vid === this.vod.id, was = this.yt ? 0 : twDur(core.p); core.owner = this; core.vid = this.vod.id; this.core = core; this.p = core.p;
       this.host.moveBefore(core.frame(), null);
       this.ready = true; this.setSound(true); this.ready = false;
       if (this.yt) { this.p.setPlaybackRate(1); this.p.loadVideoById({ videoId: this.vod.id, startSeconds: Math.max(0, this.start - this.lead) }); } else { this.p.setVideo('v' + this.vod.id, this.start); for (const ms of [1200, 3000]) setTimeout(() => { if (!this.dead && !this.strictPlaying()) this.seek(this.start); }, ms); } // Twitch は、差し替えと同時に渡した時刻を無視することがある
-      this.fresh = performance.now(); this.onReady(); return;
+      this.fresh = performance.now(); this.onReady(); if (!same) this.watchGone(was); return;
     }
     const el = document.createElement('div'); el.id = 'vp' + (++uid); el.className = 'vp-inner'; this.host.appendChild(el);
-    const core = this.core = { kind: this.vod.platform, owner: this, p: null, ready: false, frame: () => (core.kind === 'youtube' ? core.p.getIframe() : el) };
-    const own = (fn) => (...a) => { if (core.owner) fn(core.owner, ...a); }, ready = () => { core.ready = true; if (core.owner) core.owner.onReady(); };
+    const core = this.core = newCore(this.vod.platform, el, this), { own } = core;
     if (this.yt) {
       await ytApi(); if (this.dead) return;
       this.p = core.p = new YT.Player(el.id, {
         width: '100%', height: '100%', videoId: this.vod.id,
         // controls:0 操作バーなし / iv_load_policy:3 動画内の案内なし / fs:0 全画面ボタンなし
         playerVars: { start: Math.max(0, Math.floor(this.start - this.lead)), autoplay: 0, mute: 1, playsinline: 1, rel: 0, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 },
-        events: { onReady: ready, onStateChange: own((o, e) => { if (e.data === 1) o.onPlaying(); }), onError: own((o, e) => o.onError(e.data)), onApiChange: own((o) => o.noCaptions()) },
+        events: { onReady: core.onReady, onStateChange: own((o, e) => { if (e.data === 1) o.onPlaying(); }), onError: own((o, e) => o.onError(e.data)), onApiChange: own((o) => o.noCaptions()) },
       });
     } else {
-      await loadScript('https://player.twitch.tv/js/embed/v1.js'); if (this.dead) return;
-      this.p = core.p = new Twitch.Player(el.id, {
-        width: '100%', height: '100%', video: 'v' + this.vod.id, time: hms(this.start),
-        parent: [location.hostname], autoplay: false, muted: true, controls: false,
-      });
-      this.p.addEventListener(Twitch.Player.READY, ready);
-      this.p.addEventListener(Twitch.Player.PLAYING, own((o) => o.onPlaying()));
+      await loadScript(TW_JS); if (this.dead) return;
+      startTwitch(core, this.vod.id, this.start); this.p = core.p; this.watchGone(0);
     }
   }
   onReady() {
@@ -107,6 +138,10 @@ export class VodPlayer {
   primed() {
     if (!this.priming || this.ending) return; this.ending = true; this.pause();
     setTimeout(() => { if (this.priming) { this.seek(this.start); this.setSound(); this.priming = false; } }, 400);
+  }
+  async watchGone(was) {
+    const c = this.core; if (this.yt || await twCheck(c.p, this.vod.id, was, () => this.dead) !== false || this.dead) return;
+    c.ready = true; this.onError('gone'); // 動画が無いだけでプレーヤーは動いているので、次の人に使い回せる
   }
   release() { if (!this.priming) return; this.priming = false; this.setSound(); } // 準備の途中で再生が押された
   onError(code) { this.priming = false; this.failed = code; if (this.onFail) this.onFail(code); }

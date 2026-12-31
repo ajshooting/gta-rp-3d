@@ -4,7 +4,7 @@ import { DATA, MASK, DETAIL, TERRAIN, ROOFS, BLOCKS, ROOM, PLAN, SHOTS, NO_MAP, 
 import { buildRoom, inRoom, roomFloors, roomHole, roomToWorld } from './room.js';
 import { DECK_LABELS, samePost, linkEvents } from './helpers.js';
 import { PIER } from './places.js';
-import { VodPlayer, vodUrl, drainPool } from './players.js';
+import { VodPlayer, vodUrl, drainPool, probeTwitch } from './players.js';
 import { CameraControls } from './controls.js';
 import { loadUnder, buildUnder, underFloor, cutMaterial } from './under.js';
 import { loadBlocks, blockGeometry } from './blocks.js';
@@ -1258,7 +1258,7 @@ function clipUrl(c, t) {
   c.map.forEach(([t0, sec], i) => { const next = c.map[i + 1]; if (t >= t0) v = sec + Math.min(t - t0, next ? Math.max(0, next[1] - sec - 1) : 20); });
   return vodUrl({ platform: 'youtube', id: c.id }, v);
 }
-const watchUrl = (a) => a.vod ? vodUrl(a.vod, a.vod.j0 + state.t) : a.clip ? clipUrl(a.clip, state.t) : null;
+const watchUrl = (a) => a.vod && a.vod.lost !== 'gone' ? vodUrl(a.vod, a.vod.j0 + state.t) : a.clip ? clipUrl(a.clip, state.t) : null;
 function actorCard(a) {
   const v = a.vod;
   const link = v ? `<a id="lk-${a.id}" href="${vodUrl(v, v.j0 + state.t)}" target="_blank" rel="noopener" class="btn" title="この時刻から、別のタブで開きます">${v.platform === 'youtube' ? 'YouTube' : 'Twitch'}で開く</a>` : a.clip ? `<a id="lk-${a.id}" href="${watchUrl(a)}" target="_blank" rel="noopener" class="btn">近い場面を動画で開く</a>` : '';
@@ -1288,7 +1288,7 @@ function updateActorList() {
   for (const a of ACTORS) {
     const o = actorObjs.get(a.id), p = o.info;
     const st = $('st-' + a.id), hd = $('hud-' + a.id), lk = $('lk-' + a.id);
-    if (lk) lk.href = watchUrl(a);
+    if (lk && !lk.hidden) lk.href = watchUrl(a);
     $('ac-' + a.id).classList.toggle('sel', state.sel === a.id);
     if (!p) { put(st, ''); put(hd, 'まだ位置データなし'); put($('nu-' + a.id), ''); continue; }
     const s = p.state;
@@ -1346,7 +1346,7 @@ function updateSelBar() {
   put($('sb-info'), p ? `${p.state === 'alive' ? '' : esc(STATE_JA[p.state] || p.state) + '、'}${esc(p.mode === 'ride' && p.note ? p.note : MODE_JA[p.mode] || '')}${p.mode === 'heli' ? `、高度 ${Math.round(p.z)}m` : ''}` : 'まだ位置データなし');
   $('sb-follow').classList.toggle('on', state.follow); $('sb-follow').setAttribute('aria-pressed', state.follow); put($('sb-follow'), state.follow ? '追尾中' : '追尾する');
   // 窓に出せる人はその場の窓へ。出せない人（限定配信・切り抜きだけ・埋め込めない場所）だけ、別のタブで開く
-  const can = EMBED && WATCH.includes(a), lk = $('sb-vod'), wu = can ? null : watchUrl(a), b = $('sb-see'); lk.hidden = !wu; if (wu) { lk.href = wu; put(lk, a.vod ? '別タブで配信' : '別タブで近い場面'); }
+  const can = EMBED && WATCH.includes(a), lk = $('sb-vod'), wu = can ? null : watchUrl(a), b = $('sb-see'); lk.hidden = !wu; if (wu) { lk.href = wu; put(lk, a.vod && a.vod.lost !== 'gone' ? '別タブで配信' : '別タブで近い場面'); }
   b.hidden = !can; if (can) { const [on, say] = vodSay(a.id), full = !on && mode.v === 'hand' && filled().length >= NSLOT; put(b, full ? '配信を入れ替える' : say); b.title = full ? 'いちばん前に開いた窓と入れ替えます' : ''; }
 }
 
@@ -1385,14 +1385,14 @@ function updateEvents() {
 }
 
 // ---------------------------------------------------------------- UI: 配信の窓（4つまで）
-const NSLOT = 4, WATCH = ACTORS.filter((a) => a.vod && !a.vod.locked);
+const NSLOT = 4, CAST = ACTORS.filter((a) => a.vod && !a.vod.locked), WATCH = [...CAST]; // WATCH は、いま窓に出せる人。見られないと分かった人は外れていく（loseVod）
 const newSlot = () => ({ actor: null, player: null, lastSeek: 0, lastCmd: 0, startAt: 0, vt: null, vtAt: 0, lead: 0.7, sought: null, learn: false, raw: false, muted: QUIET, host: null, next: null, isNext: false, pinned: false, since: 0, moved: true });
 const slots = Array.from({ length: NSLOT }, newSlot);
 const slotBox = (n) => $('videos').children[n];
 const filled = () => slots.filter((s) => s.actor);
 const pickerHtml = (cur, label) => `<select class="who" aria-label="${label}">${cur ? '' : `<option value="">${label}</option>`}${TEAMS.map(([team, title]) => {
-  const list = WATCH.filter((a) => a.team === team);
-  return list.length ? `<optgroup label="${esc(title)}">${list.map((a) => `<option value="${a.id}"${cur === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</optgroup>` : '';
+  const list = CAST.filter((a) => a.team === team);
+  return list.length ? `<optgroup label="${esc(title)}">${list.map((a) => `<option value="${a.id}"${cur === a.id ? ' selected' : ''}${a.vod.lost ? ' disabled' : ''}>${esc(a.name)}${a.vod.lost ? '（見られません）' : ''}</option>`).join('')}</optgroup>` : '';
 }).join('')}</select>`;
 
 const barHtml = (a) => `<span class="dot" style="background:${a.css}"></span>${pickerHtml(a.id, '見る人を切り替える')}${EMBED
@@ -1401,10 +1401,27 @@ function frameSlot(n) { // 陣営の色を枠につける
   const s = slots[n], box = slotBox(n); box.className = 'slot' + (s.actor ? '' : ' vacant') + (COMPACT.matches && layout.big === n ? ' wide' : '');
   if (s.actor) { box.dataset.team = s.actor.team; box.style.setProperty('--tc', teamColor(s.actor)); } else delete box.dataset.team;
 }
+// 見られないと分かった配信。gone 録画が消えたか限定公開になった / embed 別のタブでなら見られる。選ぶ欄・おまかせ・名前の上から外し、もう窓に出ていたら、その窓で伝える
+const lostHtml = (a) => `<div class="link">${a.vod.lost === 'embed' ? `<a target="_blank" rel="noopener" href="${watchUrl(a)}">この時刻から別タブで開く</a><span class="sync">限定公開か、埋め込み禁止のようです</span>` : '<b>この配信は、もう見られません</b><span class="sync">録画が消えたか、限定公開になりました</span>'}</div>`;
+function loseVod(a, why) {
+  const i = WATCH.indexOf(a); if (i < 0) return; WATCH.splice(i, 1); a.vod.lost = why; planMemo.clear();
+  document.querySelectorAll(`.who option[value="${a.id}"]`).forEach((o) => { o.disabled = true; o.textContent = `${a.name}（見られません）`; });
+  document.querySelectorAll(`[data-vod="${a.id}"]`).forEach((b) => { b.hidden = true; }); if (why === 'gone' && $('lk-' + a.id)) $('lk-' + a.id).hidden = true;
+  $('ac-' + a.id).querySelector('.btns').insertAdjacentHTML('afterend', `<p class="num">${why === 'gone' ? '配信は、録画が消えたか限定公開になり、もう見られません' : '配信は、限定公開か埋め込み禁止のようで、ここでは再生できません'}</p>`);
+  const x = $('fpick').querySelector(`input[value="${a.id}"]`); if (x) x.closest('label').remove();
+  fl.ids.delete(a.id); if (mode.v === 'float') syncFloats();
+  slots.forEach((s, n) => { if (s.next && s.next.actor === a) dropNext(s); if (s.actor === a) renderSlot(n); }); refreshSlots();
+}
+let probing = false; // 最初に配信を開いたとき、この場面の Twitch を裏でひととおり確かめておく
+function probeVods() {
+  if (probing) return; probing = true; const by = new Map(WATCH.filter((a) => a.vod.platform === 'twitch').map((a) => [a.vod, a]));
+  setTimeout(() => probeTwitch([...by.keys()], (v, ok) => { if (ok) v.seen = true; else loseVod(by.get(v), 'gone'); }).catch(() => {}), 2500);
+}
 function openPlayer(s, startSec, opt) {
-  s.lastSeek = performance.now(); s.moved = false;
+  s.lastSeek = performance.now(); s.moved = false; probeVods();
   s.player = new VodPlayer(s.host, s.actor.vod, startSec, opt);
-  s.player.onFail = () => { // 埋め込みが禁止・削除された動画など
+  s.player.onFail = (code) => { // 削除された（100）・埋め込みが禁止された（101・150）動画など
+    if (code === 'gone' || code === 100) return loseVod(s.actor, 'gone'); if (code === 101 || code === 150) return loseVod(s.actor, 'embed');
     if (s.isNext) return; // まだ裏にいる間は、表に出すときに伝える
     const body = s.host.parentNode, t = s.actor.vod.j0 + state.t; s.player.destroy(); s.player = null;
     if (body) body.innerHTML = `<div class="link"><a target="_blank" rel="noopener" href="${vodUrl(s.actor.vod, t)}">この時刻から別タブで開く</a><span class="sync">この配信は、ここでは再生できませんでした</span></div>`;
@@ -1422,6 +1439,7 @@ function renderSlot(n) {
   }
   box.innerHTML = `<div class="bar">${barHtml(a)}</div><div class="body"></div>`;
   const body = box.querySelector('.body');
+  if (a.vod.lost) { body.innerHTML = lostHtml(a); paintSlot(n); return; }
   if (EMBED) {
     s.host = newHost(a); body.append(s.host);
     openPlayer(s, a.vod.j0 + state.t, { paused: !(state.playing && state.speed === 1), muted: s.muted });
@@ -1501,21 +1519,21 @@ const planTeams = () => { // 「上がA、下がB。」：台本が2陣営2窓�
 };
 // 台本どおりに出せないときは、代わりの人を出す。
 // ①固定した窓と同じ人・同じ持ち場の味方が来る番：固定した窓に出るはずだった人（台本では、味方の2窓が別の場所になっているので）
-// ②窓が小さい画面で、Twitch の人の番：同じ陣営の YouTube の人のうち、いちばん長く同じ持ち場にいる人（Twitch は小さいと止まるので）
+// ②配信が見られない人の番と、窓が小さい画面で Twitch の人の番：同じ陣営の YouTube の人のうち、いちばん長く同じ持ち場にいる人（Twitch は小さいと止まるので。大きい窓なら、見られると確かめた Twitch の人も）
 const planMemo = new Map(), isTw = (id) => WATCH.find((a) => a.id === id)?.vod.platform === 'twitch';
 function planned(P, n, i) {
-  const L = P[n], id = L[i][1], pins = slots.map((s, k) => [s, k]).filter(([s, k]) => s.pinned && s.actor && k !== n && P[k] && P[k][0] === L[0] && s.actor.team === L[0]), small = COMPACT.matches && layout.tiny, tw = small && isTw(id);
-  if (!pins.length && !small) return id;
+  const L = P[n], id = L[i][1], pins = slots.map((s, k) => [s, k]).filter(([s, k]) => s.pinned && s.actor && k !== n && P[k] && P[k][0] === L[0] && s.actor.team === L[0]), small = COMPACT.matches && layout.tiny, gone = !WATCH.some((a) => a.id === id), sub = gone || (small && isTw(id));
+  if (!pins.length && !small && !gone) return id;
   const key = [mode.tempo, n, i, small, ...pins.map(([s, k]) => k + s.actor.id)].join(); if (planMemo.has(key)) return planMemo.get(key);
   const t0 = L[i][0], t1 = L[i + 1] ? L[i + 1][0] : SCENE.end, up = (p) => p && p.state === 'alive' && p.mode !== 'gap';
   const part = (x, ok) => { const a = ACTORS.find((q) => q.id === x); let c = 0, m = 0; for (let t = t0 + 1; t < t1; t += 4) { m++; if (ok(actorAt(a, t), t)) c++; } return c / m; }; // その区切りのうち、ok な時間の割合
   const near = (x, a) => part(x, (p, t) => { const q = actorAt(a, t); return up(p) && up(q) && samePost(p, q) >= 0.5; });
-  const other = new Set(); if (small) P.forEach((M, k) => { if (k !== n) for (let j = 1; j < M.length; j++) if (M[j][0] < t1 && (M[j + 1] ? M[j + 1][0] : SCENE.end) > t0) { other.add(M[j][1]); if (k < n) other.add(planned(P, k, j)); } }); // 同じ時間に、ほかの窓に出る人（代わりの人も）
-  const clash = (x) => (small && isTw(x)) || other.has(x) || pins.some(([s]) => s.actor.id === x || near(x, s.actor) > 0.5);
+  const other = new Set(); if (small || gone) P.forEach((M, k) => { if (k !== n) for (let j = 1; j < M.length; j++) if (M[j][0] < t1 && (M[j + 1] ? M[j + 1][0] : SCENE.end) > t0) { other.add(M[j][1]); if (k < n) other.add(planned(P, k, j)); } }); // 同じ時間に、ほかの窓に出る人（代わりの人も）
+  const clash = (x) => { const v = WATCH.find((a) => a.id === x)?.vod; return !v || (v.platform === 'twitch' && (small || (gone && !v.seen))) || other.has(x) || pins.some(([s]) => s.actor.id === x || near(x, s.actor) > 0.5); };
   const len = {}; for (const [, k] of pins) for (let j = 1; j < P[k].length; j++) { const d = Math.min(t1, P[k][j + 1] ? P[k][j + 1][0] : SCENE.end) - Math.max(t0, P[k][j][0]); if (d > 0) len[P[k][j][1]] = (len[P[k][j][1]] || 0) + d; }
-  if (tw) { const me = WATCH.find((a) => a.id === id); for (const a of WATCH) if (a.team === L[0] && !clash(a.id)) len[a.id] = (len[a.id] || 0) + near(a.id, me) * (t1 - t0) + 0.01; }
+  if (sub) { const me = CAST.find((a) => a.id === id); for (const a of WATCH) if (a.team === L[0] && !clash(a.id)) len[a.id] = (len[a.id] || 0) + near(a.id, me) * (t1 - t0) + 0.01; }
   const all = [...Object.keys(len).sort((a, b) => len[b] - len[a]), ...WATCH.filter((a) => a.team === L[0]).map((a) => a.id)].filter((x) => !clash(x)), ok = (v) => all.find((x) => part(x, up) > v);
-  const to = !clash(id) ? id : ok(0.8) || (tw && ok(0.4)) || id; planMemo.set(key, to); return to;
+  const to = !clash(id) ? id : ok(0.8) || (sub && ok(0.4)) || (gone && ok(-1)) || id; planMemo.set(key, to); return to;
 }
 function autoStep(now) {
   if (mode.v !== 'auto') return;
@@ -1527,10 +1545,10 @@ function autoStep(now) {
     const s = slots[n]; if (!s || s.pinned || slotBox(n).contains(document.activeElement) && document.activeElement.matches('select')) return;
     let i = 1; while (i + 1 < L.length && L[i + 1][0] <= t) i++;
     if (cold && L[i + 1] && L[i + 1][0] - t < 8) i++; // すぐ切り替わる所へ飛んだときは、次の人から始める
-    const id = planned(P, n, i), nx = L[i + 1] && [L[i + 1][0], planned(P, n, i + 1)], shown = (x) => slots.some((q, k) => k !== n && q.actor && q.actor.id === x);
+    const id = planned(P, n, i), nx = L[i + 1] && [L[i + 1][0], planned(P, n, i + 1)], shown = (x) => slots.some((q, k) => k !== n && q.actor && q.actor.id === x), lost = s.actor && s.actor.vod.lost;
     if (!s.actor || (s.actor.id !== id && !(nx && s.actor.id === nx[1] && nx[0] - t < 9))) { // 次の人がもう映っていてよいのは、切り替えの直前だけ（上の cold）
-      if (shown(id) || (!cold && s.actor && now - s.since < 8000)) return; // 固定した窓と同じ人は出さない。出したばかりなら待つ
-      if (s.next && s.next.actor.id === id) swapNext(n); else if (cold || !s.actor || !state.playing || !s.next) { s.actor = WATCH.find((x) => x.id === id); s.muted = s.actor ? s.muted : QUIET; renderSlot(n); refreshSlots(); }
+      if (shown(id) || (!cold && !lost && s.actor && now - s.since < 8000)) return; // 固定した窓と同じ人は出さない。出したばかりなら待つ
+      if (s.next && s.next.actor.id === id) swapNext(n); else if (cold || lost || !s.actor || !state.playing || !s.next) { s.actor = CAST.find((x) => x.id === id); s.muted = s.actor ? s.muted : QUIET; renderSlot(n); refreshSlots(); }
     } else if (nx && state.playing && s.actor.id !== nx[1] && !s.next && !shown(nx[1])) {
       const a = WATCH.find((x) => x.id === nx[1]); if (a && nx[0] - t < (PRE[a.vod.platform] || 12)) prepNext(n, a, nx[0]);
     }
@@ -1549,7 +1567,7 @@ function swapNext(n) {
   if (old.player) old.player.destroy(); old.host.remove(); slots[n] = s;
   Object.assign(s, { isNext: false, muted: old.muted, since: now, startAt: now, vtAt: now, lastSeek: now, lastCmd: now }); s.host.classList.remove('pre');
   frameSlot(n); box.querySelector('.bar').innerHTML = barHtml(s.actor);
-  if (s.player.failed) { s.player.onFail(); } else { s.player.setMuted(s.muted); if (s.actor.vod.platform === 'twitch') { s.player.play(); s.coldAt = now; } }
+  if (s.player.failed) { s.player.onFail(s.player.failed); } else { s.player.setMuted(s.muted); if (s.actor.vod.platform === 'twitch') { s.player.play(); s.coldAt = now; } }
   refreshSlots();
 }
 
@@ -1754,7 +1772,7 @@ function fitCompact() {
 // 小さすぎて動かない窓・隠れている窓を休ませ、出したときに合わせ直す
 function restSlots(now) {
   slots.forEach((s, n) => {
-    const off = !!s.actor && COMPACT.matches && (!layout.w[n] || (s.actor.vod.platform === 'twitch' && layout.w[n] < 300)), box = slotBox(n);
+    const off = !!s.actor && COMPACT.matches && (!layout.w[n] || (s.actor.vod.platform === 'twitch' && !s.actor.vod.lost && layout.w[n] < 300)), box = slotBox(n);
     if (box.classList.contains('off') !== off) box.classList.toggle('off', off);
     if (off !== !!s.off) { s.off = off; s.startAt = s.vtAt = now; s.lastSeek = s.lastCmd = 0; }
     if (off && s.player && s.player.ready && now - s.lastCmd > 1000 && s.player.playing()) { s.lastCmd = now; s.player.release(); s.player.pause(); }
