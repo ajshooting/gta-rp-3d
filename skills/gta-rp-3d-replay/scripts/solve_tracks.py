@@ -12,10 +12,11 @@ spec.py に書く物:
   START, END   場面の開始と終了（基準日の0時からの秒）
   TIME(id, n)  id さんの n コマ目の、本当の時刻（時計のずれを引いた秒）
   ROOM         店内がある場面だけ: room.js のパス（場面フォルダから）
+  MAP_SHIFT    画面の小さい地図と本当の座標のずれ (a, b, c, d)。東へ a + b・x/1000 m、北へ c + d・y/1000 m。書かなければ VCR STORY 2026 の値。MAP_KEEP = [(x, y, 半径)] の中と店のまわりは動かさない
   DECK         橋や高架がある場面だけ: [{"pts": [[x, y, 路面の高さ], …], "w": 幅}, …]。海や道路の上に重なる床は、指定しないと車が下を走る
   S = { id: { … } }
     seg    [(開始, 終了, 動き, {…})]  動き = foot / car / bike / heli / lying / ride / gap / boat（海の上） / diver（泳ぐ・潜る。z = 海面からの深さ、マイナス）
-           {fix: [(時刻, x, y[, z])], fixonly, note, z, alt, with（同乗の相手）, at（倒れた場所）, conf, c, jump, hard, seen（look.py holes の食い違いを画面で確かめた、その理由）}
+           {fix: [(時刻, x, y[, z])], fixonly, note, z, alt, with（同乗の相手）, at（倒れた場所）, conf, c, jump, hard, offroad（車を道に寄せない。川岸・線路・空き地など、道でない所を走ったとき）, seen（look.py holes の食い違いを画面で確かめた、その理由）}
     drop   [(開始, 終了)]             使わない時間（ダウン後の観戦画面など）
     room   [(開始, 終了[, 階])]       店内にいる時間。その階の床に乗せ、壁と家具を通り抜けない。階は room.js の floors の id（1階だけの店なら省く）。階が変わる所は stairs を通る
     z      [(開始, 終了, 高さ)]       画面の景色で分かっている高さ（屋上など）
@@ -45,6 +46,7 @@ MAP = lambda f: next((q for q in (Path(a.map) if a.map else CITY.parent / (used[
 sp = importlib.util.spec_from_file_location("spec", B / "spec.py"); spec = importlib.util.module_from_spec(sp); sys.path.insert(0, str(B)); sp.loader.exec_module(spec)
 START, END, S = spec.START, spec.END, spec.S
 FIX = getattr(spec, "FIX", {"F": -2.1, "C": 4.5, "H": 0})  # 表示ごとの、カメラ前後方向の癖（references/measure.md）
+SHIFT = getattr(spec, "MAP_SHIFT", (3.0, 2.2, -5.7, 0.8))  # 画面の小さい地図と、本当の座標のずれ。東へ a + b・x/1000、北へ c + d・y/1000。測った点と手で書いた位置に足す（references/measure.md「地図そのもののずれ」）
 KD = {"F": "foot", "C": "car", "H": "heli"}
 
 
@@ -126,6 +128,21 @@ def onto(x, y, z, far=6):
 
 
 DECK = [np.array(d["pts"], float) for d in getattr(spec, "DECK", ())]
+TUNNEL = json.loads(f.read_text()) if (f := SC.parent / "tunnels.json").exists() else []  # サーバーが足した、地図に無いトンネル。同じサーバーの全部の場面で使う
+
+
+def bore(L):
+    """車の動き [(t, x, y, …)] のうち、トンネルを通っている間の [(t, t, 路面の高さ)]。上を横切るだけの道と間違えないよう、中心線に沿って300m以上進んだ所だけ"""
+    out = []
+    for d in TUNNEL:
+        d = np.array(d["pts"], float); a, v = d[:-1], np.diff(d, axis=0); n = np.hypot(*v[:, :2].T); s = np.r_[0, np.cumsum(n)]; run = []
+        for r in [*L, None]:
+            if r is not None:
+                u = np.clip((((r[1], r[2]) - a[:, :2]) * v[:, :2]).sum(1) / n**2, 0, 1); q = a + v * u[:, None]; w = np.hypot(q[:, 0] - r[1], q[:, 1] - r[2]); k = int(w.argmin())
+                if w[k] < 25: run.append((r[0], s[k] + n[k] * u[k], float(q[k, 2]))); continue
+            if run and np.ptp([z[1] for z in run]) > 300: out += [(t, t, z) for t, _, z in run]
+            run = []
+    return out
 
 
 def deck(x, y, far=30):
@@ -139,10 +156,10 @@ def deck(x, y, far=30):
 
 def heights(P, hint, vehicle, flat=False):
     """[(t, x, y)] → 高さ。床の候補から、前後のつながりで選ぶ。flat なら建物の屋根を候補から外す（粗い記録しかない車が、屋根に乗らないように。橋の路面は残す）"""
-    C = []
+    C, bare = [], []
     for t, x, y in P:
         G = ground(x, y); r = roof(x, y); f = [q for q in floors(x, y) if q[0] < (max(G + 3, r - 12) if flat and r is not None else 200)]; want = [z for s, e, z in hint if s <= t <= e]
-        c = [(z, 0.5 * w + (0 if abs(z - G) < 3 else 0.6)) for z, w in f] or [(G, 3)]
+        c = [(z, 0.5 * w + (0 if abs(z - G) < 3 else 0.6)) for z, w in f] or [(G, 3)]; bare.append(not f and not want)
         if flat and all(abs(z - G) > 1.3 for z, _ in c):
             c.append((G, 0.8))  # 段差のある所は、なめらかな地面も選べるようにする
         if want:
@@ -153,7 +170,7 @@ def heights(P, hint, vehicle, flat=False):
             c = [(z, k + (6 if r is not None and z > G + 3 and z > r - 12 else 0)) for z, k in c]  # 建物の屋根には乗らない（橋の路面は残す）
         C.append(c)
     if vehicle and not flat:
-        C = steady(P, C)
+        C = steady(P, C, bare=bare)
     cost, back = [np.array([k for _, k in C[0]])], []
     for n in range(1, len(P)):
         d = math.dist(P[n][1:3], P[n - 1][1:3]); u = np.array([z for z, _ in C[n - 1]]); v = np.array([z for z, _ in C[n]])
@@ -314,8 +331,8 @@ AS = {"bike": "car", "lying": "foot", "boat": "car", "diver": "foot"}  # 画面�
 SG = {"foot": (3, 1.2), "car": (5, 4.5), "bike": (5, 5), "heli": (12, 7), "lying": (2, 0.05), "boat": (6, 4), "diver": (4, 0.8)}  # 動きごとの、点のばらつき(m)と加速の大きさ
 
 
-def smooth(ob, t0, t1, acc, dt=1.0, still=0):
-    """[(t, x, y, ばらつき)] → 行き過ぎない、なめらかな経路（外れた点は捨てる）。still = 点の間が空いたとき、平均がこの速さ（m/秒）より遅ければ直線でつなぐ"""
+def smooth(ob, t0, t1, acc, dt=1.0, still=0, only=False):
+    """[(t, x, y, ばらつき)] → 行き過ぎない、なめらかな経路（外れた点は捨てる）。still = 点の間が空いたとき、平均がこの速さ（m/秒）より遅ければ直線でつなぐ。only = 外れた点を捨てた残りだけを返す"""
     ts = sorted({o[0] for o in ob} | set(np.round(np.arange(t0, t1 + 0.01, dt), 1).tolist())); O = {}
     for o in ob:
         O.setdefault(o[0], []).append(o)
@@ -342,6 +359,7 @@ def smooth(ob, t0, t1, acc, dt=1.0, still=0):
             break
         for t, o in bad:
             O[t].remove(o)
+    if only: return sorted(o for L in O.values() for o in L)
     used = [t for t in ts if O.get(t)]
     for u, v in zip(used, used[1:]):  # 点の間が長く空くと、直前の速さのまま行き過ぎて大きくふくらむ（止まっている人が、壁の向こうまで流れる）
         p, q = O[u][-1], O[v][0]
@@ -370,21 +388,17 @@ def simplify(R, e, ok=None):
     return [R[i] for i in sorted(set(keep))]
 
 
-ROADS = Roads(str(MAP("mapmask.js")))
-GAP = getattr(spec, "ROAD_GAP", 0)  # 1 にすると、7秒以内でも80m以上離れた2点の間を道に沿わせる
+WAYS = Path(__file__).resolve().parent.parent / "assets/maps/flat/roads.js"; ROADS = Roads(str(WAYS if WAYS.exists() else MAP("mapmask.js")))  # flat.py --roads で作る、島全体の道
+for d in TUNNEL: ROADS.draw(d["pts"], d.get("w", 12))
 
 
-def along(ob):
-    """測れない間は、まっすぐではなく道に沿ってつなぐ。短い間は、両端が道のそばで、大きな遠回りにならないときだけ"""
-    o = list(ob)
-    for u, v in zip(ob, ob[1:]):
-        if v[0] - u[0] > 7:
-            o += ROADS.fill(u, v)
-        elif GAP and math.dist(u[1:3], v[1:3]) >= 80 and ROADS.near(*u[1:3]) and ROADS.near(*v[1:3]):
-            o += [(*r[:3], 9) for r in ROADS.fill(u, v, 1.6)]
-    return sorted(o)
+KEEP = list(getattr(spec, "MAP_KEEP", ()))  # [(x, y, 半径)] この中は動かさない（測った点に合わせて、手で物を置いた所）
+if ROOM: q = np.array([ROOM.any.world(*p) for f in ROOM.F.values() for r in f.R["areas"] for p in r["pts"]]); KEEP.append((*q.mean(0), float(np.hypot(*(q - q.mean(0)).T).max())))  # 店の間取りも、測った点に合わせて置いてある
 
 
+def true_xy(x, y):
+    """画面の地図の座標 → 本当の座標"""
+    w = min([1.0] + [max(0, (math.dist((x, y), q[:2]) - q[2]) / 60) for q in KEEP]); return x + (SHIFT[0] + SHIFT[1] * x / 1000) * w, y + (SHIFT[2] + SHIFT[3] * y / 1000) * w
 def points(k, lo):
     f = B / f"measured/{k}.json"
     return {round(spec.TIME(k, int(n)), 1): v for n, v in json.load(open(f))["P"].items() if v[0] >= lo} if f.exists() else {}
@@ -398,16 +412,26 @@ def place(D, k, t):
     f = min(1, max(0, (t - a["t"]) / (b["t"] - a["t"]))); return a["x"] + (b["x"] - a["x"]) * f, a["y"] + (b["y"] - a["y"]) * f
 
 
+def warp(d, t):
+    """止まった所から止まった所まで、t 秒で d m。車の加速（9m/秒²、最高65m/秒）でも届かなければ、サーバーの機能で瞬間移動している"""
+    t += 1.5; return d > 15 + (9 * t * t / 4 if t < 130 / 9 else 65 * t - 65 ** 2 / 9)
+
+
 def person(k):
     s = S.get(k, {}); P = {} if s.get("nofile") else points(s.get("src", k), s.get("min", 0.5))
     drop = [(T(p), T(q)) for p, q in s.get("drop", ())]; P = {t: v for t, v in P.items() if START - 20 <= t <= END + 20 and not any(p <= t <= q for p, q in drop)}
     for w, p, q, *e in s.get("add", ()):
         e = e[0] if e else {}; sh = e.get("shift", 0); P.update({t + sh + 0.01: v[:4] + [e.get("as", v[4])] for t, v in points(w, e.get("min", 0.5)).items() if T(p) <= t + sh <= T(q)})
+    P = {t: [v[0], *true_xy(*v[1:3]), *v[3:]] if v[0] else v for t, v in P.items()}  # 一致度 0 は、ほかの記録から写した点（もとから本当の座標）
     rough = B / f"measured/{k}.rough.json"; rough = json.load(open(rough)) if rough.exists() and not s.get("norough") else []; ts = sorted(P)
     for u, v in zip(ts, ts[1:]):  # 20秒より長く測れず、そのあいだに動いている所は、粗い記録で埋める
         if v - u > 20 and math.hypot(P[v][1] - P[u][1], P[v][2] - P[u][2]) > 60 and "F" not in (P[u][4] if P[u][4] == P[v][4] else ""):
             P.update({t: [0, x, y, 0, "H" if "H" in (P[u][4], P[v][4]) else "C"] for t, x, y in rough if u + 4 < t < v - 4 and not any(p <= t <= q for p, q in drop)})
-    over = [(T(p), T(q), m, dict(o[0]) if o else {}) for p, q, m, *o in s.get("seg", ())]; lab = {}; auto = []
+    over = [(T(p), T(q), m, dict(o[0]) if o else {}) for p, q, m, *o in s.get("seg", ())]
+    for *_, o in over:
+        if "fix" in o: o["fix"] = [(f[0], *true_xy(*f[1:3]), *f[3:]) for f in o["fix"]]
+        if "at" in o: o["at"] = (*true_xy(*o["at"][:2]), *o["at"][2:])
+    lab = {}; auto = []
     for t in sorted(P):  # 表示の種類から、徒歩・乗り物・ヘリに分ける（前後の多数決）
         c = Counter()
         for q in P:
@@ -436,7 +460,11 @@ def person(k):
         for c, d, *_ in over:
             cut = [r for u, v in cut for r in ((u, min(v, c)), (max(u, d), v)) if r[1] - r[0] >= 0 and not (c <= r[0] and r[1] <= d)]
         seg += [(u, v, m, o) for u, v in cut if v - u >= 8 or m == "heli"]
-    seg = sorted(seg + over, key=lambda q: q[0]); hint = [(T(p), T(q), z) for p, q, z in s.get("z", ())]; inn = sorted((T(p), T(q), *(f or [ROOM.first])) for p, q, *f in s.get("room", ())); inn = [(p, n[0] - 0.01 if n and 0 < n[0] - q <= 1.5 else q, f) for (p, q, f), n in zip(inn, inn[1:] + [None])]; dk = [(T(p), T(q)) for p, q in s.get("deck", ())]; out = []; log = []
+    seg = sorted(seg + over, key=lambda q: q[0])
+    for a, b, c in zip(seg, seg[1:], seg[2:]):  # 徒歩にはさまれた「車」のうち、車では無理な動きは、跳びにする
+        f = b[3].get("fix", ())
+        if a[2] == c[2] == "foot" and b[2] in ("car", "bike") and len(f) == 2 and b[0] - a[1] < 2 and c[0] - b[1] < 2 and warp(math.dist(f[0][1:3], f[1][1:3]), T(f[1][0]) - T(f[0][0])): b[3]["warp"] = c[3]["jump"] = True
+    seg = [q for q in seg if not q[3].get("warp")]; hint = [(T(p), T(q), z) for p, q, z in s.get("z", ())]; inn = sorted((T(p), T(q), *(f or [ROOM.first])) for p, q, *f in s.get("room", ())); inn = [(p, n[0] - 0.01 if n and 0 < n[0] - q <= 1.5 else q, f) for (p, q, f), n in zip(inn, inn[1:] + [None])]; dk = [(T(p), T(q)) for p, q in s.get("deck", ())]; out = []; log = []
     for n, (p, q, m, o) in enumerate(seg):
         nt = seg[n + 1][0] if n + 1 < len(seg) else END; note = o.get("note")
         if m in ("ride", "gap"):
@@ -464,8 +492,9 @@ def person(k):
                     if e:
                         e = e[0] if side else e[-1]; t = max(q, w[0] - 0.6) if side else min(p, w[1] + 0.6); ob.append((t, e[1], e[2], 2.5)); p, hi = min(p, t), max(hi, t)
         ob.sort(); known = {o[0] for o in ob}
-        if m in ("car", "bike"):
-            ob = along(ob)
+        if m in ("car", "bike") and not o.get("offroad"):  # 道を通る1本の道すじに当てはめる。手で書いた位置も、動いている間は数mの誤差があるものとして道に寄せる
+            hand = {T(r[0]) for r in o.get("fix", ()) if len(r) < 4}; low = [t for t, v in P.items() if not v[0]]  # 粗い記録から写した点は、数十mの誤差があるものとする
+            ob = ROADS.match([(*r[:3], 28 if any(abs(t - r[0]) < 1.1 for t in low) else 5) if r[0] in hand and r[3] < 1 else r for r in smooth(ob, p, hi, SG[m][1] * o.get("acc", 1), only=True)], hand)
         R = smooth(ob, p, hi, SG[m][1] * o.get("acc", 1), 2.0 if m == "heli" else 1.0, 0 if m == "heli" else 99 if m == "lying" or m == "foot" and o.get("fixonly") else 3) if len(ob) > 1 or hi > p else [(p, ob[0][1], ob[0][2], 1, 0)]
         L1 = {"heli": 16, "car": 9, "bike": 9}.get(m, 4.5); cf = [max(o.get("c", 0), 0 if o.get("fixonly") or "at" in o or (r[3] < L1 and r[4] <= 6) else 1 if r[4] <= 20 else 2) for r in R]; real = [t for t, v in P.items() if v[0]] + ([] if o.get("c") else [T(z[0]) for z in o.get("fix", ())])
         if real and m in VEH:  # 道に沿って補った点は、読めた点から離れるほど確かさを下げる
@@ -480,7 +509,7 @@ def person(k):
 
             def flush():
                 if run:
-                    z = heights([r[:3] for r in run], hint + ([(p, q, o["z"])] if "z" in o else []) + [(r[0], r[0], w) for r in run if any(u <= r[0] <= v for u, v in dk) and (w := deck(*r[1:3])) is not None], m in ("car", "bike"), flat=s.get("ground") and m in ("car", "bike")); z = np.array(z)
+                    z = heights([r[:3] for r in run], hint + ([(p, q, o["z"])] if "z" in o else []) + [(r[0], r[0], w) for r in run if any(u <= r[0] <= v for u, v in dk) and (w := deck(*r[1:3])) is not None] + (bore(run) if m in ("car", "bike") else []), m in ("car", "bike"), flat=s.get("ground") and m in ("car", "bike")); z = np.array(z)
                     if m in ("car", "bike"):
                         z = even(z)
                     elif len(z) > 4:
@@ -514,7 +543,13 @@ def person(k):
         for r in out:
             if T(p) <= r["t"] <= T(q) and not r.get("note"):
                 r["note"] = x
-    out.sort(key=lambda q: q["t"]); o = []; lim = {"heli": 95, "car": 75, "bike": 75, "ride": 75, "boat": 45}
+    out.sort(key=lambda q: q["t"]); o = []
+    for u, v in zip(out, out[1:] + [None]):  # 区間の切れ目で、車のまま離れた所へ飛んでいたら、間も道に沿わせる
+        o.append(u)
+        if v and u["mode"] == v["mode"] in ("car", "bike") and "x" in u and "x" in v and not v["jump"] and 4 < v["t"] - u["t"] <= 100 and math.dist((u["x"], u["y"]), (v["x"], v["y"])) > 40:
+            w = ROADS.match([(q["t"], q["x"], q["y"], 1) for q in (u, v)])[1:-1]; z = heights([(u["t"], u["x"], u["y"]), *[q[:3] for q in w], (v["t"], v["x"], v["y"])], hint, True)[1:-1] if w else []
+            o += [dict(u, t=q[0], x=q[1], y=q[2], z=float(h), conf=max(u["conf"], v["conf"], "中" if v["t"] - u["t"] <= 20 else "低", key="高中低".index), jump=False, hard=False) for q, h in zip(w, z)]
+    out = o; o = []; lim = {"heli": 95, "car": 75, "bike": 75, "ride": 75, "boat": 45}
     for e, side in ((START, 0), (END, 1)):  # 場面の外の点は捨て、境目の1点だけを残す
         i = next((i for i in (range(len(out)) if not side else range(len(out) - 1, -1, -1)) if (out[i]["t"] > e if not side else out[i]["t"] < e)), None)
         if i is None:

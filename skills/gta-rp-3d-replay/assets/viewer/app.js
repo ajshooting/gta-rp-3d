@@ -690,8 +690,11 @@ function actorAt(a, t) {
   let hud = null, best = 9;
   a.hudKeys ||= ks.filter((kk) => kk.hud);
   { for (const kk of a.hudKeys) { if (Math.abs(kk.t - t) < best) { best = Math.abs(kk.t - t); hud = { ...kk.hud, at: kk.t }; } } }
-  return { x: L(b.x), y: L(b.y), z: L(b.z), yaw: L(b.yaw), sp: L(b.sp), bank: L(b.bank), mode: k.mode, conf: k.conf, note: k.note, state: st.state, stNote: st.note, hud };
+  return { x: L(b.x), y: L(b.y), z: L(b.z), yaw: L(b.yaw), sp: L(b.sp), bank: L(b.bank), mode: k.mode, conf: k.conf, note: k.note, state: st.state, stNote: st.note, hud, seg };
 }
+
+// 前の点 p から q までに、瞬間移動か「位置不明」をはさむか（軌跡の線を、そこで切る）
+const broken = (a, p, q) => { if (p.mode === 'gap' || q.mode === 'gap' || Math.hypot(q.x - p.x, q.y - p.y) > 55) return true; for (let s = p.seg + 1; s <= q.seg; s++) if (a.keys[s].jump) return true; return false; };
 
 // ---------------------------------------------------------------- models
 function heliModel(color, police) {
@@ -1000,15 +1003,17 @@ function update(t, now) {
       const pa = o.trail.geometry.attributes.position, ca = o.trail.geometry.attributes.color, base = Math.floor(t * 2) / 2;
       if (o.lastT !== base) {
         o.lastT = base;
-        const c = tmpC.set(colorOf(a)); let n = 0;
+        const c = tmpC.set(colorOf(a)); let n = 0, last = null;
         for (let q2 = 0; q2 < o.NTR - 1; q2++) {
           const pp = actorAt(a, base - (o.NTR - 2 - q2) * 0.5); if (!pp) continue;
+          if (last && broken(a, last, pp)) n = 0;
+          last = pp;
           pa.setXYZ(n, pp.x - O.x, pp.z, -(pp.y - O.y));
           const f = 0.15 + 0.85 * q2 / (o.NTR - 1); ca.setXYZ(n, 0.0033 + (c.r - 0.0033) * f, 0.0048 + (c.g - 0.0048) * f, 0.0086 + (c.b - 0.0086) * f); n++;
         }
-        o.trailN = n; ca.setXYZ(n, c.r, c.g, c.b); ca.needsUpdate = true;
-        o.trail.geometry.setDrawRange(0, n + 1);
+        o.trailN = n; o.trailP = last; ca.setXYZ(n, c.r, c.g, c.b); ca.needsUpdate = true;
       }
+      o.trail.geometry.setDrawRange(0, o.trailP && broken(a, o.trailP, p) ? 0 : o.trailN + 1);
       pa.setXYZ(o.trailN, pos.x, pos.y, pos.z); pa.needsUpdate = true;
     }
   }

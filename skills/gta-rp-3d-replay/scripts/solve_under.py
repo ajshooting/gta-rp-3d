@@ -39,7 +39,7 @@ ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDe
 HERE = Path(A_.scene).resolve() / "build"; MAPS = Path(__file__).resolve().parent.parent / "assets/maps"; CITY = MAPS / "los-santos"; OUT = HERE.parent / "tracks.js"; CACHE = HERE / "tracks.json"
 _s = importlib.util.spec_from_file_location("spec", HERE / "spec.py"); spec = importlib.util.module_from_spec(_s); sys.path.insert(0, str(HERE)); _s.loader.exec_module(spec); S = spec.S; NONE = (1e9,) * 4
 START, END, (DX, DY), BR, UD, TWO, LOW, FIX = spec.START, spec.END, getattr(spec, "FIT", (0, 0)), *(getattr(spec, k, NONE) for k in ("LAYERS", "UNDERPASS", "CROSS")), getattr(spec, "LOW", (*NONE, 0)), getattr(spec, "FIX", {"F": -3.5, "C": 4.5, "H": 0})
-FL = Floor(str(MAPS / spec.FLOOR)); RD = Roads(CITY / "mapmask.js", DX, DY)
+FL = Floor(str(MAPS / spec.FLOOR)); WAYS = MAPS / "flat/roads.js"; RD = Roads(WAYS if WAYS.exists() else CITY / "mapmask.js", DX, DY)  # 島全体の道（flat.py --roads）
 g = np.load(CITY / "navgrid.npz"); GX0, GX1, GY0, GY1, GC, GW = g["meta"]; GW = int(GW); K = g["k"]; F = g["f"]
 
 
@@ -159,11 +159,14 @@ KD={'F':'foot','C':'car','H':'heli'}
 def T(s): return s if isinstance(s,(int,float)) else sum(float(v)*60**i for i,v in enumerate(reversed(s.split(':'))))
 def fix(v):   # 徒歩・車の表示の、カメラ前後方向の癖（地下の床で検算した値）
     f=FIX[v[4]]; h=math.radians(v[3]); return v[1]+f*math.sin(h),v[2]+f*math.cos(h)
-def along(ob,off):   # 地上の車：測れた2点の間を、道に沿ってつなぐ。80m未満は直線と差が出ない。大きな遠回りになる所と、道から離れた所は直線のまま
-    o=list(ob); two=lambda p:TWO[0]<p[1]<TWO[1] and TWO[2]<p[2]<TWO[3]
-    for p,q in zip(ob,ob[1:]):
-        if (q[0]-p[0]>7 or math.hypot(q[1]-p[1],q[2]-p[2])>=80) and not any(a<q[0] and p[0]<b for a,b in off) and not two(p) and not two(q) and RD.near(*p[1:3]) and RD.near(*q[1:3]): o+=[(*r[:3],9) for r in RD.fill(p,q,1.6)]
-    return sorted(o)
+def along(ob,off,hand=()):   # 地上の車を、道を通る1本の道すじに当てはめる（roads.py の match）。地下・線路と、上下に道が重なる所は、測ったまま。hand = 手で書いた点の時刻（道に寄せるが、読み違いとして飛ばさない）
+    two=lambda p:TWO[0]<p[1]<TWO[1] and TWO[2]<p[2]<TWO[3]; free=lambda p:not two(p) and not any(a-1<=p[0]<=b+1 for a,b in off); o=[]; run=[]; ends=(ob[0][0],ob[-1][0])
+    def out():
+        o.extend(RD.match([(*q[:3],5) if q[0] in hand and q[0] not in ends else q for q in run],hand) if len(run)>1 else run); run.clear()
+    for p in ob:
+        if free(p): run.append(p)
+        else: out(); o.append(p)
+    out(); return sorted(o)
 def auto(P):
     ts=sorted(P); lab=[]
     for t in ts:
@@ -201,9 +204,9 @@ def person(k,A=START,B=END):
             w=seg[n+1][3]; w=w['at'] if 'at' in w else w['fix'][0][1:]; hi=max(b,nt-.4); ob.append((hi,w[0],w[1],1.0))
         ob.sort(); OB+=[(t,x,y,m) for t,x,y,_ in ob]; real=[q[0] for q in ob]
         run=lambda w,f=1: smooth(w,lo,hi,SG[m][1]*o.get('acc',1)*f,1.0 if m!='heli' else 2.0,0 if m=='heli' else 99 if m=='lying' or m=='foot' and o.get('fixonly') else 3) if len(w)>1 or hi>lo else [(a,w[0][1],w[0][2],3,0)]
-        R=run(ob); w=along(ob,off) if m in('car','bike') else ob
+        R=run(ob); w=along(ob,off,{T(q[0]) for q in o.get('fix',())}) if m in('car','bike') else ob
         keep=[]
-        if len(w)>len(ob):   # ばらつき（確かさの元）は、道に沿って補う前の値を使う
+        if w!=ob:   # ばらつき（確かさの元）は、道に沿って補う前の値を使う
             R0,z0=R,heights([(*r[:3],m) for r in R],hint+([(a,b,o['z'])] if 'z' in o else []),[(T(a),T(b)) for a,b in s.get('u',())]); t0=[r[0] for r in R0]; at=lambda t,c: float(np.interp(t,t0,c)); R=[]
             for t,x,y,_,d in run(w,2):   # 橋の上と下に道が重なる所だけは、道に寄せる前の位置と高さのまま（60mかけてなめらかに移る）
                 x0,y0=at(t,[r[1] for r in R0]),at(t,[r[2] for r in R0]); f=min(1,math.hypot(max(TWO[0]-x0,0,x0-TWO[1]),max(TWO[2]-y0,0,y0-TWO[3]))/60); f=f*f*(3-2*f)
@@ -270,7 +273,7 @@ def person(k,A=START,B=END):
         if o and 'x' in q and 'x' in o[-1] and o[-1]['mode']!='gap' and not q.get('jump'):
             d=math.hypot(q['x']-o[-1]['x'],q['y']-o[-1]['y']); dt=q['t']-o[-1]['t']
             if dt>45 and d>60 and not s.get('nogap'): o.append(dict(o[-1],t=o[-1]['t']+1,mode='gap',note='この間は画面から位置を読めていません',conf='低')); q['jump']=True
-            elif d/max(dt,.1)>max({'heli':85,'car':80,'bike':70}.get(w['mode'],14) for w in (q,o[-1])):   # 降りる瞬間は、乗り物の速さで見る
+            elif d/max(dt,.1)>max({'heli':85,'car':80,'bike':70}.get(w['mode'],14) for w in (q,o[-1]))*(1.3 if q['mode']==o[-1]['mode'] in('car','bike') else 1):   # 降りる瞬間は、乗り物の速さで見る。走り続けている間の少しの速すぎは、読みの誤差
                 q['jump']=True; print(f"  跳び {k} {int(q['t'])//60}:{int(q['t'])%60:02d} {o[-1]['mode']}→{q['mode']} {d:.0f}m/{dt:.0f}秒")
         o.append(q)
     o,log=FL.reroute(o,sorted((t,x,y) for t,x,y,_ in OB))   # 地下で壁を抜ける所を、通路に沿ってつなぎ直す

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy>=1.26", "opencv-python-headless>=4.9"]
+# dependencies = ["numpy>=1.26", "scipy>=1.11", "opencv-python-headless>=4.9"]
 # ///
 """auto.py で切り出したコマと測った点を、時刻で引いて見る（spec.py と data.js を手で書くときの道具）。時刻はどれも本当の時刻 h:mm:ss
 
@@ -14,6 +14,7 @@
   uv run look.py redo   <場面> <開始> <終了> <id> --box x0 x1 y0 y1 [--cams C] [--vmax 9]   別の場所に合ってしまった区間を、いるはずの範囲だけで測り直して差しかえる（泳ぎ・徒歩は --cams F --vmax 9）。番地の段の前にやると、番地が正しい所を見る
   uv run look.py redone <場面>                                                 測り直した区間を、もう一度入れる（go で位置を測り直した後）
   uv run look.py holes  <場面>                                                 仕上げの前に、全員ぶん見る。乗り物で測れていない長い区間、動き方と地図の縮尺の食い違い、速すぎる点
+  uv run look.py stray  <場面>                                                 経路を作った後に見る。車とバイクが道から外れている割合、道の外を通る長い直線、走っている途中の跳び（auto.json は要らない）
   uv run look.py gauge  <場面>                                                 holes の後に、全員ぶん見る（10秒ほど）。画面に速度計・ヘリの計器が出ているかで、乗り降りの時刻の書きまちがいを探す。--rides <id>… で、その人がヘリに乗っていた時間の一覧（何度も乗り降りする救急隊に）
   uv run look.py bells  <場面>                                                 警察の全員に同時に出る赤い知らせで、時計がずれている人を探す（1分ほど）
   uv run look.py see    <場面> <開始> <終了> <id>… [--cam C]                    画面の地図と、今の経路（tracks.js）の位置で描いた地図を、上下に並べる。照合が読めない間の道順を、目で確かめる
@@ -243,6 +244,26 @@ def holes(B, c, a):
     if seen: print(f"（画面で確かめて seen と書いた {seen} 区間は、出していない）")
 
 
+def stray(B, a):
+    """できた経路（tracks.js）の車とバイクが、道（assets/maps/flat/roads.js）からどれだけ外れているか。上から見ただけでは、直線で飛んでいる所に気づきにくい"""
+    import re, numpy as np
+    from roads import Roads
+    M = Roads(str(Path(__file__).resolve().parent.parent / "assets/maps/flat/roads.js")); f = B.parent.resolve().parent / "tunnels.json"
+    for d in J(f) if f.exists() else []: M.draw(d["pts"], d.get("w", 12))
+    s = (B.parent / "tracks.js").read_text(); N = json.loads(re.search(r"MODES\s*=\s*(\[.*?\])", s, re.S)[1].replace("'", '"')); W, L, skip, n = {}, [], [], [0, 0]
+    for k, v in re.findall(r'^\s*"?([\w-]+)"?\s*:\s*(\[\[.*?\]\])', s, re.M | re.S):
+        q = json.loads(v)
+        for u, w in zip(q, q[1:]):
+            if len(u) < 7 or len(w) < 7 or N[u[1]] not in ("car", "bike") or N[w[1]] != N[u[1]]: continue
+            d = math.dist(u[5:7], w[5:7]); m = max(1, round(d / 5)); f = f"{k} {hms(u[0])}〜{hms(w[0])} {d:.0f}m ({u[5]:.0f},{u[6]:.0f})→({w[5]:.0f},{w[6]:.0f}) 確かさ{'高中低'[w[2]]}"
+            if w[4] & 1: skip += [(d, f)] if d > 40 else []; continue
+            o = sum(not M.near(u[5] + (w[5] - u[5]) * i / m, u[6] + (w[6] - u[6]) * i / m, 1) for i in range(m)); n[0] += m; n[1] += o; W.setdefault(k, []).append((o, m))
+            if d > 100 and o > 0.35 * m: L.append((d, f + f" 道の外{100 * o // m}%"))
+    print(f"== 車とバイクの道のり {n[0] * 5 / 1000:.0f}km のうち、道から6m以上外 {100 * n[1] / max(1, n[0]):.1f}%（駐車場・空き地・砂浜も数える。今までの場面は 2〜12%）")
+    T = sorted(((sum(o for o, _ in v) * 5, 100 * sum(o for o, _ in v) / sum(m for _, m in v), k) for k, v in W.items()), reverse=True); print("  多い人: " + " / ".join(f"{k} {d}m（{p:.0f}%）" for d, p, k in T[:8]))
+    for t, X in (("== 道の外を通る、100mを超える直線（測れていないか、別の場所に合っている。画面で確かめる）", L), ("== 走っている途中の、40mを超える跳び", skip)): print(f"{t} {len(X)}", *([f for _, f in sorted(X, reverse=True)[:a.top]] or ["なし"]), sep="\n  ")
+
+
 def gauge(B, c, a):
     from concurrent.futures import ProcessPoolExecutor; import signs; g = spec(B)
     if a.rides:
@@ -338,7 +359,7 @@ def pace(B, c, a):
 
 if __name__ == "__main__":  # trace の子プロセスが、ここを動かさないように
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); s = p.add_subparsers(dest="do", required=True)
-    for n in ("line", "pair", "crop", "points", "fix", "clock", "redo", "redone", "mates", "holes", "gauge", "bells", "see", "pace", "trace", "ammo", "down"):
+    for n in ("line", "pair", "crop", "points", "fix", "clock", "redo", "redone", "mates", "holes", "stray", "gauge", "bells", "see", "pace", "trace", "ammo", "down"):
         q = s.add_parser(n); q.add_argument("scene")
         if n in ("pair", "crop", "points", "redo", "see", "ammo"): q.add_argument("start"); q.add_argument("end"); q.add_argument("id", nargs="+")
         if n == "line": q.add_argument("id", nargs="+"); q.add_argument("--every", type=int, default=2); q.add_argument("--cols", type=int, default=13); q.add_argument("--width", type=int, default=196)
@@ -353,7 +374,10 @@ if __name__ == "__main__":  # trace の子プロセスが、ここを動かさ�
         if n == "down": q.add_argument("at"); q.add_argument("id", nargs="+"); q.add_argument("--before", type=int, default=6); q.add_argument("--after", type=int, default=1); q.add_argument("--width", type=int, default=480)
         if n == "gauge": q.add_argument("--rides", nargs="+", metavar="ID", help="この人たちがヘリに乗っていた時間を、計器の絵から出す")
         if n == "holes": q.add_argument("--gap", type=float, default=20)
+        if n == "stray": q.add_argument("--top", type=int, default=15)
         if n == "mates": q.add_argument("start", nargs="?"); q.add_argument("end", nargs="?"); q.add_argument("--near", type=float, default=45)
         if n == "clock": q.add_argument("--also", nargs=4, action="append", default=[])
-    a = p.parse_args(); B = Path(a.scene) / "build"; c = J(B / "auto.json")
+    a = p.parse_args(); B = Path(a.scene) / "build"
+    if a.do == "stray": stray(B, a); raise SystemExit
+    c = J(B / "auto.json")
     {"line": lambda: line(B, c, a), "pair": lambda: sheet(B, c, a, (0, 0, 1, 1), "pair"), "crop": lambda: sheet(B, c, a, a.box, "crop"), "points": lambda: points(B, c, a), "fix": lambda: fix(B, c, a), "clock": lambda: clock(B, c, a), "mates": lambda: mates(B, c, a), "redo": lambda: redo(B, c, a), "holes": lambda: holes(B, c, a), "gauge": lambda: gauge(B, c, a), "bells": lambda: bells(B, c, a), "see": lambda: see(B, c, a), "trace": lambda: trace(B, c, a), "pace": lambda: pace(B, c, a), "ammo": lambda: ammo(B, c, a), "down": lambda: down(B, c, a), "redone": lambda: [print(f.name[:-10], swap(B, f.name[:-10])) for f in sorted((B / "auto").glob("*.redo.json"))]}[a.do]()

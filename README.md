@@ -63,6 +63,7 @@ uv run skills/gta-rp-3d-replay/scripts/selftest.py
 ```
 servers/<サーバー>/<日付_時刻_犯罪_組織>/   場面ごとのデータ（例 vcr-story/2026-12-17_2020_jewelry_shenrir）
 servers/<サーバー>/server.json            サーバーの名前と説明
+servers/<サーバー>/tunnels.json           地図に無い道とトンネル（中心線と高さ。経路を作るときに使う）
 catalog.json                              選ぶ画面の一覧（自動で作る）
 skills/gta-rp-3d-replay/                  場面を作るためのスキル。手順、測定の道具、画面、地図の置き場所
 index.html  viewer  maps                  上のスキルの中身への近道（シンボリックリンク）

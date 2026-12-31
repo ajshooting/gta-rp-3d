@@ -5,6 +5,7 @@
 """公開用の街を、平面の地図・真上からの写真・測った人の動きから作る（ゲームの3Dの形は使わない）。出力は assets/maps/flat/ で、git に入れる。
 
   uv run flat.py <リポジトリ> [--preview 絵の置き場所]
+  uv run flat.py <リポジトリ> --roads      # 車を道に沿わせるための区分（roads.js）だけを作る
 
 - 道路・海・建物の輪郭：平面の地図の画像から。画像はネットから読んで、その場で区分に直す（保存しない。写真と合わせて約15MB、全部で2分ほど）
 - 坂：全部の場面で、車と人が通った所の高さをなめらかにつなぐ
@@ -73,6 +74,12 @@ def classes(p, W, H, cell, q=2):
     c[(w < 22) & (m < 204)] = 5; c[(m >= 229) & (w < 40)] = 4; c[(r - b > 30) & (g >= r)] = 3; c[(r - b > 45) & (r > g)] = 1; c[b - r > 22] = 0; way = (r > 240) & (g > 235) & (b > 190) & (b < 235); c[way] = 4
     M = np.stack([(c == k).reshape(H, q, W, q).sum((1, 3), dtype=np.uint8) for k in range(6)], -1).argmax(-1).astype(np.uint8); n = max(1, round(9 / cell)); way = way.reshape(H, q, W, q).sum((1, 3)) >= q * q / 2
     way = cv2.dilate(cv2.morphologyEx(way.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((2 * n + 1,) * 2, np.uint8)), np.ones((3, 3), np.uint8)); M[(way > 0) & (M == 5)] = 2; return M  # 高速の車線のすき間にできる影は、建物ではない
+
+
+def ways(p, W, H, q=3):
+    """道に沿わせるための区分（roads.py が使う）。classes の6つに、6=土の道（茶色の線）を足し、細い道と高速（うす黄）を途切れさせずに拾う"""
+    M = classes(p, W, H, 6, q); f = p.astype(np.int16); b, g, r = f[..., 0], f[..., 1], f[..., 2]; many = lambda c: c.reshape(H, q, W, q).sum((1, 3)) >= 3
+    M[many((r - g > 18) & (r - b > 45) & (r < 225))] = 6; M[many((r >= 230) & (g >= 234) & (b >= 180))] = 4; return M
 
 
 def grid(M, c, x0, y1, x, y, out=0):
@@ -220,8 +227,12 @@ def under(s, R, OUT, wide=3.4):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("repo"); ap.add_argument("--preview"); a = ap.parse_args(); R = Path(a.repo).resolve(); OUT = Path(__file__).resolve().parent.parent / "assets/maps/flat"; OUT.mkdir(exist_ok=True); S = scenes(R); print("場面", len(S))
-    x0, x1, y0, y1 = MASKS["island"]; p, W, H, n = picture(MASKS["island"], 6, 6); I = afloat(classes(p, W, H, 6), S, 6, x0, y1); print("島全体", W, H, "タイル", n)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter); ap.add_argument("repo"); ap.add_argument("--preview"); ap.add_argument("--roads", action="store_true", help="道の区分 roads.js だけを作る（場面は要らない。1分ほど）"); a = ap.parse_args(); R = Path(a.repo).resolve(); OUT = Path(__file__).resolve().parent.parent / "assets/maps/flat"; OUT.mkdir(exist_ok=True); x0, x1, y0, y1 = MASKS["island"]
+    if a.roads or not (OUT / "roads.js").exists():  # 場面によらないので、1回作れば作り直さなくてよい
+        p, W, H, n = picture(MASKS["island"], 6, 6, 3); M = ways(p, W, H); f = OUT / "roads.js"; f.write_text(HEAD + f'// 車を道に沿わせるための区分。0=海 1=砂浜 2=地面 3=緑地 4=道路 5=建物 6=土の道（6mメッシュ）\nexport const MASK = {{ W: {W}, H: {H}, C: 6, X0: {x0}, Y1: {y1}, b64: "{pack(M)}" }};\n'); print(f.name, W, H, "タイル", n, f.stat().st_size // 1024, "KB", "道 %.1f%% 土の道 %.1f%%" % (100 * (M == 4).mean(), 100 * (M == 6).mean()))
+        if a.roads: return
+    S = scenes(R); print("場面", len(S))
+    p, W, H, n = picture(MASKS["island"], 6, 6); I = afloat(classes(p, W, H, 6), S, 6, x0, y1); print("島全体", W, H, "タイル", n)
     for k, (u0, u1, v0, v1) in MASKS.items():
         i, j, w, h = (u0 - x0) // 6, (y1 - v1) // 6, (u1 - u0) // 6, (v1 - v0) // 6; m = I[j : j + h, i : i + w].copy(); f = OUT / f"mask-{k}.js"; w, h = m.shape[::-1]; f.write_text(HEAD + f'// 0=海 1=砂浜 2=地面 3=緑地 4=道路 5=建物（6mメッシュ）\nexport const MASK = {{ W: {w}, H: {h}, C: 6, X0: {x0 + i * 6}, Y1: {y1 - j * 6}, b64: "{pack(m)}" }};\n'); print(f.name, w, h, f.stat().st_size // 1024, "KB")
     p, W, H, n = picture(CITY, 7, 2); D = afloat(classes(p, W, H, 2), S, 2, CITY[0], CITY[3]); f = OUT / "detail.js"; f.write_text(HEAD + f'// 街の細かい区分（2mメッシュ）。色を塗るのにだけ使う\nexport const DETAIL = {{ W: {W}, H: {H}, C: 2, X0: {CITY[0]}, Y1: {CITY[3]}, b64: "{pack(D)}" }};\n'); print(f.name, W, H, "タイル", n, f.stat().st_size // 1024, "KB")
