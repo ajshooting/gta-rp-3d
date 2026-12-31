@@ -71,6 +71,8 @@ index.html  viewer  maps                  上のスキルの中身への近道�
 
 ## 場面を足すとき
 
+スクリプトを動かすには、Node.js 18 以上と [uv](https://docs.astral.sh/uv/) が要ります（動く画像を作る `gif.mjs` だけは Node.js 22 以上）。
+
 1. `servers/<サーバー>/<日付_時刻_犯罪_組織>/` を作る。新しいサーバーなら `server.json` も置く
 2. [下書きを作る](skills/gta-rp-3d-replay/references/auto.md)（`auto.py`）。AI が各配信の画面を1回見て、時計やミニマップの場所を `screens.json` に書く。それを渡すと、機械が時計・位置・ダウン・同乗を読み、見直す所の一覧を出す
 3. [スキルの手順](skills/gta-rp-3d-replay/SKILL.md)に沿って、見直す所・店内・階・切り抜き・説明を足し、`data.js`・`map.js`・`tracks.js` を仕上げる
