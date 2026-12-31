@@ -49,9 +49,11 @@ def new(a):
         for q in R["streamers"]:
             n = [math.dist(p[1:3], a.at) for p in P.get(q["streamerSlug"], []) if s - 60 <= p[0] + c["fb_shift"] <= e + 60]; A = [v for v in q["archives"] if v.get("embed") and sec(v["startedAt"]) < s and (not v.get("endedAt") or sec(v["endedAt"]) > e)]
             if not n or min(n) > a.near: continue
-            v = next((v for v in A if v["platform"] == "youtube"), A[0] if A else None); c["people"][re.sub(r"\W", "", q["streamerSlug"])] = dict(name=q["name"], team=q.get("affiliation") or "", slug=q["streamerSlug"], **(dict(platform=v["platform"], video=v["embed"]["videoId"], j0=round(30 - sec(v["startedAt"]), 1)) if v else dict(platform="", video="", j0=0, skip="この時間の録画がない")))
+            v = next((v for v in A if v["platform"] == "youtube"), A[0] if A else None); c["people"][re.sub(r"\W", "", q["streamerSlug"])] = dict(name=q["name"], team=q.get("affiliation") or "", slug=q["streamerSlug"], **(dict(platform=v["platform"], video=v["embed"]["videoId"], j0=round(30 - sec(v["startedAt"]), 1)) if v else dict(platform="", video="", j0=0, skip="一覧に、この時間の録画の番号がない" + "".join(f"（{v['url']}）" for v in q["archives"][:1] if not v.get("embed")))))
         if not c["people"]: say(f"!! だれも見つかりません。replay.json は {R.get('day')} の配信日の記録です（深夜0時すぎの場面は、前の日の記録に入っている）。日付・時刻・--at・--near を確かめてください")
-    keep(B / "auto.json", c); say(len(c["people"]), "人:", "、".join(q["name"] for q in c["people"].values())); say(f"{B/'auto.json'} を確かめ、足りない人を足してから: uv run auto.py go {a.scene}")
+    keep(B / "auto.json", c); say(len(c["people"]), "人:", "、".join(q["name"] for q in c["people"].values()))
+    if L := [f"  {q['name']}  {q['skip']}" for q in c["people"].values() if q.get("skip")]: say("!! 録画の番号が一覧にない人。録画が無いとは限らないので、本人のチャンネルの録画一覧を日付と長さで見る（題名が別のゲームでも開く）。見つけたら auto.json に platform・video・j0 を書いて skip を消す\n" + "\n".join(L))
+    say(f"{B/'auto.json'} を確かめ、足りない人を足してから: uv run auto.py go {a.scene}")
 
 
 def tick(W, n=60):
