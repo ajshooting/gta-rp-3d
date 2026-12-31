@@ -507,6 +507,14 @@ function buildProps(parent) {
         if (i < 6) { s.visible = u >= 0 && u < 2.6; s.position.set(rnd(i, 1) * R * 1.4, R * (0.3 + rnd(i, 2) + u * 0.35), rnd(i, 3) * R * 1.4); s.scale.setScalar(R * Math.min(1.6, 0.5 + u * 2)); s.material.opacity = clamp((2.6 - u) / 1.4, 0, 0.95); return; }
         const life = 9, w = ((u - (i - 6) * 0.9) % life + life) % life; s.visible = u > (i - 6) * 0.9 && u < p.to - p.from; s.position.set(rnd(i, 1) * R + w * 0.9, w * 2.1, rnd(i, 3) * R); s.scale.setScalar(R * (0.9 + w * 0.22)); s.material.opacity = 0.95 * clamp(w, 0, 1) * (1 - w / life) * clamp((p.to - t) / 8, 0, 1); }); });
       return g; },
+    crate: (p) => { // 空から落とされた木箱（smoke = [出始め, 消える時刻] で、目印の赤い煙を上げる）
+      const g = new THREE.Group(), box = (w, h, d, x, y, z, c) => { const b = B(w, h, d, c); b.position.set(x, y, z); g.add(b); };
+      box(2.4, 1.4, 1.6, 0, 0.75, 0, 0x96683c); for (const x of [-1.1, 0, 1.1]) box(0.14, 1.5, 1.7, x, 0.76, 0, 0x64431f); for (const z of [-0.8, 0.8]) box(2.5, 0.16, 0.12, 0, 1.4, z, 0x64431f);
+      if (p.smoke) {
+        const [a, b] = p.smoke, S = Array.from({ length: 12 }, () => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: SMOKE, color: 0xb0282c, transparent: true, depthWrite: false })); g.add(s); return s; }), life = 7;
+        movers.push((t) => S.forEach((s, i) => { const u = t - a - i * life / S.length, w = ((u % life) + life) % life; s.visible = u >= 0 && t < b; s.position.set(w * 0.35 + Math.sin(i * 2.4 + w) * 0.5, 1.6 + w * 2, Math.cos(i * 1.7 + w) * 0.5); s.scale.setScalar(1.6 + w * 0.75); s.material.opacity = 0.75 * clamp(w * 2, 0, 1) * (1 - w / life) * clamp((b - t) / 6, 0, 1); }));
+      }
+      return g; },
     ship: (p) => { // 停泊している貨物船。hull = 甲板のふちの点、deck = 甲板の高さ、bow = 船首の一段高い所 {x, z}、stacks = コンテナの山 {x, y, dy, z, n: [段の数, …]}（x は西の端。n は北から1列ずつ）、blocks = 箱 [x0, x1, y0, y1, z0, z1, 色, 透け]、ramps = 渡り板 [x, 岸の y, 岸の z, 船の y, 船の z, 幅]。長さはすべて地図の座標
       const g = new THREE.Group(), box = (x0, x1, y0, y1, z0, z1, c, o) => { const b = B(x1 - x0, z1 - z0, y1 - y0, c, o); b.position.set((x0 + x1) / 2 - p.x, (z0 + z1) / 2, -((y0 + y1) / 2 - p.y)); g.add(b); return b; };
       const slab = (pts, z0, z1, c) => { const m = new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x - p.x, y - p.y))), { depth: z1 - z0, bevelEnabled: false }).rotateX(-Math.PI / 2), M(c)); m.position.y = z0; g.add(m); };

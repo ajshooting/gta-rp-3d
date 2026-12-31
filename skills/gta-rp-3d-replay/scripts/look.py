@@ -14,7 +14,7 @@
   uv run look.py redo   <場面> <開始> <終了> <id> --box x0 x1 y0 y1 [--cams C] [--vmax 9]   別の場所に合ってしまった区間を、いるはずの範囲だけで測り直して差しかえる（泳ぎ・徒歩は --cams F --vmax 9）。番地の段の前にやると、番地が正しい所を見る
   uv run look.py redone <場面>                                                 測り直した区間を、もう一度入れる（go で位置を測り直した後）
   uv run look.py holes  <場面>                                                 仕上げの前に、全員ぶん見る。乗り物で測れていない長い区間、動き方と地図の縮尺の食い違い、速すぎる点
-  uv run look.py gauge  <場面>                                                 holes の後に、全員ぶん見る（10秒ほど）。画面に速度計・ヘリの計器が出ているかで、乗り降りの時刻の書きまちがいを探す
+  uv run look.py gauge  <場面>                                                 holes の後に、全員ぶん見る（10秒ほど）。画面に速度計・ヘリの計器が出ているかで、乗り降りの時刻の書きまちがいを探す。--rides <id>… で、その人がヘリに乗っていた時間の一覧（何度も乗り降りする救急隊に）
   uv run look.py bells  <場面>                                                 警察の全員に同時に出る赤い知らせで、時計がずれている人を探す（1分ほど）
   uv run look.py see    <場面> <開始> <終了> <id>… [--cam C]                    画面の地図と、今の経路（tracks.js）の位置で描いた地図を、上下に並べる。照合が読めない間の道順を、目で確かめる
   uv run look.py trace  <場面> [<開始> <終了> <id>…] [--box x0 x1 y0 y1 | --near 350] [--cam H] [--hide x0 y0 x1 y1] [--dry] [-v]   車とヘリの位置を、もっと正確に測り直す（山の中・顔で一部が隠れた地図でもよい）。経路が1度できた後に、時刻と id を書かずに走らせると、全員ぶん
@@ -103,9 +103,9 @@ def down(B, c, a):
     import cv2, numpy as np
     t0 = int(T(a.at)); R = []
     for k in a.id:
-        at = shots(B, k); L = []
-        for d in range(-a.before, a.after + 1):
-            v = at(t0 + d); v = np.zeros((360, 640, 3), np.uint8) if v is None else v.copy(); [cv2.putText(v, f"{k} {d:+d}", (8, v.shape[0] - 10), 0, 1.1, col, th) for col, th in (((0, 0, 0), 6), ((0, 255, 255), 2))]; L.append(cv2.resize(v, (a.width, a.width * v.shape[0] // v.shape[1]), interpolation=cv2.INTER_AREA))
+        at = shots(B, k); L = []; F = [at(t0 + d) for d in range(-a.before, a.after + 1)]; none = np.zeros(next((v.shape for v in F if v is not None), (360, 640, 3)), np.uint8)
+        for d, v in zip(range(-a.before, a.after + 1), F):
+            v = (none if v is None else v).copy(); [cv2.putText(v, f"{k} {d:+d}", (8, v.shape[0] - 10), 0, 1.1, col, th) for col, th in (((0, 0, 0), 6), ((0, 255, 255), 2))]; L.append(cv2.resize(v, (a.width, a.width * v.shape[0] // v.shape[1]), interpolation=cv2.INTER_AREA))
         R.append(L)
     stack(B, R, max(1, 1960 // a.width), "down")
 
@@ -245,6 +245,9 @@ def holes(B, c, a):
 
 def gauge(B, c, a):
     from concurrent.futures import ProcessPoolExecutor; import signs; g = spec(B)
+    if a.rides:
+        with ProcessPoolExecutor(2) as ex: print(*ex.map(signs.rides, [(B, c, k) for k in a.rides]), sep="\n")
+        return
     with ProcessPoolExecutor(2) as ex: print(*filter(None, ex.map(signs.gauge1, [(B, c, k) for k in g["S"] if k not in g.get("SEC", ())])), sep="\n")
     print("2コマ（5〜10秒）だけの所は、大きな地図・持ち物・設定の画面を開いていることが多い。計器が配信の飾りで隠れる人もいる。長い所から、pair で絵を見て直す")
 
@@ -348,6 +351,7 @@ if __name__ == "__main__":  # trace の子プロセスが、ここを動かさ�
         if n in ("see", "pace"): q.add_argument("--cam", default="C", choices="FHC")
         if n == "pace": q.add_argument("id"); q.add_argument("--pts", required=True); q.add_argument("--kmh", nargs="+", required=True); q.add_argument("--at", nargs="+"); q.add_argument("--step", type=float, default=2.5)
         if n == "down": q.add_argument("at"); q.add_argument("id", nargs="+"); q.add_argument("--before", type=int, default=6); q.add_argument("--after", type=int, default=1); q.add_argument("--width", type=int, default=480)
+        if n == "gauge": q.add_argument("--rides", nargs="+", metavar="ID", help="この人たちがヘリに乗っていた時間を、計器の絵から出す")
         if n == "holes": q.add_argument("--gap", type=float, default=20)
         if n == "mates": q.add_argument("start", nargs="?"); q.add_argument("end", nargs="?"); q.add_argument("--near", type=float, default=45)
         if n == "clock": q.add_argument("--also", nargs=4, action="append", default=[])

@@ -27,7 +27,7 @@ H = Path(__file__).resolve().parent; sys.path.insert(0, str(H))
 import auto_read as rd, auto_screen as sc, auto_spec as sp
 from minimap import found
 
-T = lambda s: sum(int(v) * 60 ** (2 - i) for i, v in enumerate(s.split(":"))); say = lambda *a: print(*a, flush=True); codes = lambda f: {str(p["code"]) for p in json.load(open(f))}
+T = lambda s: sum(int(v) * 60 ** (2 - i) for i, v in enumerate(s.split(":"))); say = lambda *a: print(*a, flush=True); hms = lambda t: str(dt.timedelta(seconds=round(t))); codes = lambda f: {str(p["code"]) for p in json.load(open(f))}
 
 
 def load(sc): f = Path(sc) / "build/auto.json"; return f, found(json.load(open(f)))
@@ -47,9 +47,9 @@ def new(a):
     if Path(c["replay"]).exists():
         R = json.load(open(c["replay"])); d0 = dt.datetime.fromisoformat(a.day + "T00:00:00+09:00"); sec = lambda z: (dt.datetime.fromisoformat(z.replace("Z", "+00:00")) - d0).total_seconds(); c["fb_shift"] = sec(R["startAt"]); P = {t["streamerSlug"]: t["points"] for t in R["tracks"]}
         for q in R["streamers"]:
-            n = [math.dist(p[1:3], a.at) for p in P.get(q["streamerSlug"], []) if s - 60 <= p[0] + c["fb_shift"] <= e + 60]; A = [v for v in q["archives"] if v.get("embed") and sec(v["startedAt"]) < s and (not v.get("endedAt") or sec(v["endedAt"]) > e)]
+            n = [math.dist(p[1:3], a.at) for p in P.get(q["streamerSlug"], []) if s - 60 <= p[0] + c["fb_shift"] <= e + 60]; cover = lambda v: min(e, sec(v["endedAt"]) if v.get("endedAt") else e) - max(s, sec(v["startedAt"])); A = sorted((v for v in q["archives"] if v.get("embed") and cover(v) >= 120), key=lambda v: (-round(cover(v)), v["platform"] != "youtube"))  # 場面の途中で始まる・終わる録画も使う（無い時間は黒いコマになる）
             if not n or min(n) > a.near: continue
-            v = next((v for v in A if v["platform"] == "youtube"), A[0] if A else None); c["people"][re.sub(r"\W", "", q["streamerSlug"])] = dict(name=q["name"], team=q.get("affiliation") or "", slug=q["streamerSlug"], **(dict(platform=v["platform"], video=v["embed"]["videoId"], j0=round(30 - sec(v["startedAt"]), 1)) if v else dict(platform="", video="", j0=0, skip="一覧に、この時間の録画の番号がない" + "".join(f"（{v['url']}）" for v in q["archives"][:1] if not v.get("embed")))))
+            v = A[0] if A else None; c["people"][re.sub(r"\W", "", q["streamerSlug"])] = dict(name=q["name"], team=q.get("affiliation") or "", slug=q["streamerSlug"], **(dict(platform=v["platform"], video=v["embed"]["videoId"], j0=round(30 - sec(v["startedAt"]), 1), **(dict(part=f"録画は {hms(max(s, sec(v['startedAt'])))}〜{hms(min(e, sec(v['endedAt'])))} だけ") if cover(v) < e - s - 5 else {})) if v else dict(platform="", video="", j0=0, skip="一覧に、この時間の録画の番号がない" + "".join(f"（{v['url']}）" for v in q["archives"][:1] if not v.get("embed")))))
         if not c["people"]: say(f"!! だれも見つかりません。replay.json は {R.get('day')} の配信日の記録です（深夜0時すぎの場面は、前の日の記録に入っている）。日付・時刻・--at・--near を確かめてください")
     keep(B / "auto.json", c); say(len(c["people"]), "人:", "、".join(q["name"] for q in c["people"].values()))
     if L := [f"  {q['name']}  {q['skip']}" for q in c["people"].values() if q.get("skip")]: say("!! 録画の番号が一覧にない人。録画が無いとは限らないので、本人のチャンネルの録画一覧を日付と長さで見る（題名が別のゲームでも開く）。見つけたら auto.json に platform・video・j0 を書いて skip を消す\n" + "\n".join(L))
@@ -70,8 +70,8 @@ def plan(S, c):
     """2回目に切り出すもの {名前: 切り出しの指定}。場所が途中で変わる人は、crop が [(時刻, 場所)] になる"""
     def crop(name): L = [[t, sc.wide(b, name)] for t, b in sc.pieces(S, name, when(c))]; return L[0][1] if len(L) == 1 else L
     one = lambda v: v if isinstance(v[0], float) else v[0][1]; W = lambda v, lo, hi: round(min(hi, max(lo, one(v)[2] * 1920)))
-    o = {"f": dict(crop=[0.0, 0.0, 1.0, 1.0], w=320, cols=8)}
-    if S.get("map"): v = crop("map"); o["z"] = dict(crop=v, w=W(v, 240, 480), cols=8)
+    o = {"f": dict(crop=[0.0, 0.0, 1.0, 1.0], w=320, cols=8, q=0.6)}
+    if S.get("map"): v = crop("map"); o["z"] = dict(crop=v, w=W(v, 240, 480), cols=8, q=0.8)
     if S.get("clock"): v = crop("clock"); o["c"] = dict(crop=v, w=W(v, 160, 576), cols=6)
     if S.get("alt"): v = sc.wide(S["alt"], "alt"); o["a"] = dict(crop=v, w=W(v, 120, 240), cols=10)
     if S.get("down"): v = sc.wide(S["down"]["box"], "down"); o["d"] = dict(crop=v, w=W(v, 240, 800), cols=4)

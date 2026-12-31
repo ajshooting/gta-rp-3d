@@ -39,6 +39,27 @@ def gauge1(q):
     return f"{k} {c['people'][k]['name']}" + "".join("\n  " + x for x in out) if out else ""
 
 
+def rides(q):
+    """ヘリに乗っていた時間を、計器の絵だけから出す（spec.py に書いていない人にも使える）。手がかりは、測った点の縮尺（H=空、F=徒歩）"""
+    B, c, k = q; cv2.setNumThreads(1); g = look.spec(B); f = B / f"measured/{k}.json"; name = f"{k} {c['people'][k]['name']}"
+    if not f.exists() or not (B / f"cap/{k}-2.f.webp").exists(): return f"{name}  切り出しか測定が無い"
+    P = look.J(f)["P"]; H, X, kind = [], [], []
+    for i, (t, v) in enumerate(cells(B, c, k, (0, 0.55, 1, 1), 1)):
+        v = v.astype(np.float32); d = v - cv2.GaussianBlur(v, (0, 0), 4); H.append(np.clip(d / (np.sqrt(cv2.GaussianBlur(d * d, (0, 0), 6)) + 6), -2, 2)); X.append(t); p = P.get(str(i)); kind.append(p[4] if p and p[0] >= 0.55 else "")
+    H, kind = np.array(H), np.array(kind); a, b = kind == "H", kind == "F"
+    if min(a.sum(), b.sum()) < 4: return f"{name}  空か徒歩の点が少なくて、計器の形が決まらない"
+    for _ in range(5):
+        m, D = np.median(H[b], 0), np.median(H[a], 0); D[(np.abs(D - m) < 0.5) | (np.abs(D) < 0.5) | (np.abs(D) < np.abs(m))] = 0
+        z = (H * D).sum((1, 2)) / ((D * D).sum() + 1e-6); a, b = z > 0.55, z < 0.3
+        if min(a.sum(), b.sum()) < 4: break
+    r = []
+    for i, t in enumerate(X):
+        if not g["START"] <= t <= g["END"] or z[i] <= 0.45: continue
+        if r and i - r[-1][2] <= 2: r[-1][1:] = [t, i]  # 1コマだけ消えたのは、背景に紛れただけ
+        else: r.append([t, t, i])
+    return f"{name}  ヘリ " + (" ".join(f"{look.hms(p)}〜{look.hms(e)}" for p, e, _ in r) or "なし") + ("" if (D != 0).sum() >= 400 else "  （計器の絵が小さい。pair で確かめる）")
+
+
 def red(q):  # 赤いふだが見えるか [(時刻, 見える)]
     B, c, k = q; cv2.setNumThreads(1); L = []
     if not (B / f"cap/{k}-2.f.webp").exists(): return k, L
