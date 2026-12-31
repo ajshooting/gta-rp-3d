@@ -5,6 +5,7 @@ from pathlib import Path
 B = Path(__file__).resolve().parent
 BASE_H = 22
 START, END = 81120, 83340  # 22:32:00〜23:09:00
+MAP_KEEP = [(2012, -3730, 90)]  # サーバー独自の物は、測った点に合わせて置いてある。この中の人は、地図のずれを直さない（solve_tracks.py の MAP_KEEP）
 STEP = 5
 # 配信ごとの、0コマ目の本当の時刻（時計合わせの結果）は measured/*.json の t0。粗い記録だけの人（SEC）は、番号 = 22:30:00 からの秒
 DECK = json.loads((B.parent / 'decks.js').read_text().split('DECKS = ')[1].rstrip().rstrip(';'))  # 西の桟橋

@@ -224,12 +224,12 @@ export const PHASES = [
 
 export const SKIPS = [];
 export const PROPS = [
-  { kind: 'crate', x: 343.4, y: -2046.9, rot: 30, smoke: [T(22, 4, 0), T(22, 34, 0)] }, { kind: 'crate', x: 345.6, y: -2045.6, rot: 30 },
+  { kind: 'crate', x: 347.2, y: -2054.2, rot: 30, smoke: [T(22, 4, 0), T(22, 34, 0)] }, { kind: 'crate', x: 349.4, y: -2052.9, rot: 30 },
   ...DECKS.map((d) => ({ kind: 'deck', x: d.pts[0][0], y: d.pts[0][1], z: 0, ...d })),
-  { kind: 'blast', x: 354, y: -2053, from: T(22, 23, 36), to: T(22, 24, 40), r: 6 }, { kind: 'blast', x: 584, y: -1986, from: T(22, 12, 28), to: T(22, 13, 20), r: 5 }, { kind: 'blast', x: 492, y: -2140, from: T(22, 28, 16), to: T(22, 29, 0), r: 5 },
+  { kind: 'blast', x: 357.8, y: -2060.3, from: T(22, 23, 36), to: T(22, 24, 40), r: 6 }, { kind: 'blast', x: 588.3, y: -1993.3, from: T(22, 12, 28), to: T(22, 13, 20), r: 5 }, { kind: 'blast', x: 496.1, y: -2147.4, from: T(22, 28, 16), to: T(22, 29, 0), r: 5 },
 ];
 export const PLACES = { labels: [
-  { id: 'cargo', name: '荷物', x: 344.5, y: -2046.3, z: 38 }, { id: 'brick', name: '9196（赤れんが）', x: 432, y: -2050, z: 44, near: 900 }, { id: 'n9183', name: '9183の屋上', x: 332, y: -1978, z: 44, near: 700 }, { id: 'n9197', name: '9197', x: 385, y: -2130, z: 34, near: 700 },
+  { id: 'cargo', name: '荷物', x: 348.3, y: -2053.6, z: 38 }, { id: 'brick', name: '9196（赤れんが）', x: 432, y: -2050, z: 44, near: 900 }, { id: 'n9183', name: '9183の屋上', x: 332, y: -1978, z: 44, near: 700 }, { id: 'n9197', name: '9197', x: 385, y: -2130, z: 34, near: 700 },
   { id: 'west', name: '西の屋上', x: 285, y: -2036, z: 42, near: 600 }, { id: 'bank', name: '土手', x: 198, y: -2112, z: 34, near: 700 }, { id: 'tank', name: 'タンクの上', x: 175, y: -2142, z: 46, near: 700 }, { id: 'cut', name: '線路の切り通し', x: 256, y: -1843, z: 44, near: 700 },
   { id: 'gate', name: '石の門の橋', x: 628, y: -2050, z: 48, near: 1100 }, { id: 'cross', name: '落書きの壁の交差点', x: 418, y: -2008, z: 40, near: 700 }, { id: 'store', name: '倉庫の中庭', x: 492, y: -2140, z: 26, near: 700 }, { id: 'super', name: 'スーパー', x: 30, y: -1710, z: 48, near: 1300 },
   { id: 'ps', name: '警察署', x: 450, y: -985, z: 48 }, { id: 'hosp', name: '病院', x: -90, y: -430, z: 60 }, { id: 'mall', name: '商業施設', x: -490, y: -1000, z: 45 }, { id: 'pink', name: '桃の拠点', x: -722, y: -425, z: 58 }, { id: 'violet', name: '紫の拠点', x: -1200, y: -1550, z: 26 }, { id: 'hide', name: '青のアジト', x: -90, y: 365, z: 160 },

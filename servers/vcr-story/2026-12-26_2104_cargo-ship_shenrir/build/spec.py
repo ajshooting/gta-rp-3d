@@ -5,6 +5,7 @@ from pathlib import Path
 B = Path(__file__).resolve().parent
 BASE_H = 21
 START, END = 75840, 77790  # 21:04:00〜21:36:30
+MAP_KEEP = [(-165, -2365, 100)]  # サーバー独自の物は、測った点に合わせて置いてある。この中の人は、地図のずれを直さない（solve_tracks.py の MAP_KEEP）
 STEP = 5
 DECK = json.loads((B.parent / 'decks.js').read_text().split('DECKS = ')[1].rstrip().rstrip(';'))  # 高速・緑橋・線路橋・ボブキャ橋・足場
 # 配信ごとの、0コマ目の本当の時刻（時計合わせの結果）

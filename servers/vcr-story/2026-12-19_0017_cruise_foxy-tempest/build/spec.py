@@ -8,6 +8,7 @@ from pathlib import Path
 B = Path(__file__).resolve().parent
 BASE_H = 0
 START, END = 1020, 2400  # 0:17:00〜0:40:00
+MAP_KEEP = [(-2074, -1014, 75)]  # サーバー独自の物は、測った点に合わせて置いてある。この中の人は、地図のずれを直さない（solve_tracks.py の MAP_KEEP）
 STEP = 5
 CX, CY, HEAD = -2074, -1014, 288  # 客船の中心と船首の向き。着陸中のヘリ19コマと、デッキの3人の小さい地図から（±5m）
 _h = math.radians(90 - HEAD); FX, FY = math.cos(_h), math.sin(_h)
